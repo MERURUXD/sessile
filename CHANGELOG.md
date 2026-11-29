@@ -2,9 +2,7 @@
 
 All notable changes to the published `@sessile/*` packages (`@sessile/core`, `@sessile/dom`, `@sessile/presets`, `@sessile/react`) are documented in this file.
 
-## [Unreleased]
-
-Planned as `0.4.0`.
+## [0.4.0] - 2026-11-29
 
 ### Breaking
 
