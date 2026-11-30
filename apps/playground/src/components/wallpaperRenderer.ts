@@ -19,6 +19,9 @@ const STILL_TIME_S = 14
  */
 const EPOCH_MS = typeof performance !== 'undefined' ? performance.now() : 0
 
+// Split panes share camera gestures, but only live blackhole canvases can start one.
+const interactiveCanvases = new WeakSet<EventTarget>()
+
 interface SceneProgram {
   program: WebGLProgram
   uRes: WebGLUniformLocation | null
@@ -187,16 +190,25 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
 
-  const INTERACTIVE_UI =
-    'button, input, textarea, select, a, label, .hud-plate, .pg-panel, .pg-blob-label, [data-node-id], [role="button"], [role="tab"], [role="radio"], [role="slider"], [role="menuitem"], .cw-scroll'
+  let previousTouchAction = ''
 
-  const isBackdropTarget = (target: EventTarget | null): boolean => {
-    if (!(target instanceof Element)) return true
-    return !target.closest(INTERACTIVE_UI)
+  const isBackdropTarget = (target: EventTarget | null): boolean =>
+    target !== null && interactiveCanvases.has(target)
+
+  const stopDragging = () => {
+    if (!dragging) return
+    dragging = false
+    activePointerId = null
+    document.body.style.cursor = ''
+  }
+
+  const disableInteraction = () => {
+    if (interactiveCanvases.delete(canvas)) canvas.style.touchAction = previousTouchAction
+    stopDragging()
   }
 
   const onPointerDown = (e: PointerEvent) => {
-    if (scene !== 'blackhole' || e.button !== 0 || e.defaultPrevented) return
+    if (scene !== 'blackhole' || dragging || e.button !== 0 || e.defaultPrevented) return
     if (!isBackdropTarget(e.target)) return
     dragging = true
     activePointerId = e.pointerId
@@ -220,9 +232,7 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
 
   const endDrag = (e: PointerEvent) => {
     if (!dragging || e.pointerId !== activePointerId) return
-    dragging = false
-    activePointerId = null
-    document.body.style.cursor = ''
+    stopDragging()
   }
 
   const onWheel = (e: WheelEvent) => {
@@ -257,6 +267,13 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
     setScene(next) {
       if (next === scene) return
       scene = next
+      if (scene === 'blackhole') {
+        previousTouchAction = canvas.style.touchAction
+        canvas.style.touchAction = 'none'
+        interactiveCanvases.add(canvas)
+      } else {
+        disableInteraction()
+      }
       drawnMs = -Infinity
       kick()
     },
@@ -282,7 +299,7 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
       window.removeEventListener('pointercancel', endDrag)
       window.removeEventListener('wheel', onWheel)
       window.removeEventListener('dblclick', onDblClick)
-      document.body.style.cursor = ''
+      disableInteraction()
       if (!lost) {
         for (const entry of programs.values()) {
           if (entry) gl.deleteProgram(entry.program)
