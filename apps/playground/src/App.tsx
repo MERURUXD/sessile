@@ -47,6 +47,8 @@ const LOCALES: readonly { id: Locale; label: string }[] = [
 ]
 
 const SWATCH_ORDER: readonly BackdropKind[] = [
+  'chladni',
+  'blackhole',
   'prism',
   'folds',
   'lava',
@@ -91,7 +93,7 @@ export function App(): ReactElement {
   const [activeLab, setActiveLab] = useState<LabId>('drag-merge')
   const [theme, setTheme] = useState<ThemeMode>(() => detectInitialTheme())
   const [locale, setLocale] = useState<Locale>(() => detectInitialLocale())
-  const [backdrop, setBackdrop] = useState<BackdropKind>('prism')
+  const [backdrop, setBackdrop] = useState<BackdropKind>('chladni')
   const [forceReducedMotion, setForceReducedMotion] = useState<boolean | null>(null)
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const [sheetTab, setSheetTab] = useState<SheetTab>('material')

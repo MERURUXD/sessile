@@ -10,6 +10,8 @@
 import type { ThemeMode } from '@sessile/core'
 
 export const WALLPAPER_SCENES = [
+  'chladni',
+  'blackhole',
   'prism',
   'folds',
   'lava',
@@ -58,6 +60,7 @@ precision highp float;
 uniform vec2 uRes;
 uniform float uTime;
 uniform float uDark;
+uniform vec4 uCamera;
 out vec4 outColor;
 
 float hash12(vec2 p) {
@@ -91,6 +94,318 @@ void emit(vec3 light, vec3 dark) {
   outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 `
+
+// Chladni standing-wave eigenmodes rendered via exact analytical gradients so nodal curves and
+// secondary harmonic isolines stay razor-sharp under glass refraction without grain noise.
+const CHLADNI = `${PRELUDE}
+const float PI = 3.14159265359;
+
+vec3 chladniAnalytic(vec2 p, float n, float m, float mixPhase) {
+  float a = cos(mixPhase);
+  float b = sin(mixPhase) * 0.72;
+  float n2 = n + 1.0;
+  float m2 = max(1.0, m - 1.0);
+
+  float nx = n * PI * p.x, ny = n * PI * p.y;
+  float mx = m * PI * p.x, my = m * PI * p.y;
+  float f1 = cos(nx) * cos(my) - cos(mx) * cos(ny);
+  float df1x = -n * PI * sin(nx) * cos(my) + m * PI * sin(mx) * cos(ny);
+  float df1y = -m * PI * cos(nx) * sin(my) + n * PI * cos(mx) * sin(ny);
+
+  float n2x = n2 * PI * p.x, n2y = n2 * PI * p.y;
+  float m2x = m2 * PI * p.x, m2y = m2 * PI * p.y;
+  float f2 = cos(n2x) * cos(m2y) + cos(m2x) * cos(n2y);
+  float df2x = -n2 * PI * sin(n2x) * cos(m2y) - m2 * PI * sin(m2x) * cos(n2y);
+  float df2y = -m2 * PI * cos(n2x) * sin(m2y) - n2 * PI * cos(m2x) * sin(n2y);
+
+  return vec3(a * f1 + b * f2, a * df1x + b * df2x, a * df1y + b * df2y);
+}
+
+void main() {
+  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  float t = uTime * 0.25;
+
+  float rot = 0.14 * sin(t * 0.42);
+  float cr = cos(rot), sr = sin(rot);
+  float scale = 1.05;
+  vec2 q = mat2(cr, -sr, sr, cr) * p * scale;
+
+  vec3 ch = chladniAnalytic(q, 5.0, 3.0, t * 0.68);
+  float field = ch.x;
+  float gradLen = max(length(ch.yz), 1e-4);
+
+  float pxScale = scale / uRes.y;
+  float distPx = abs(field) / (gradLen * pxScale);
+
+  float halfW = 2.4;
+  float nodalLine = 1.0 - smoothstep(halfW - 0.75, halfW + 0.85, distPx);
+
+  float subFreq = 4.0;
+  float subVal = field * subFreq;
+  float subDistPx = abs(fract(subVal + 0.5) - 0.5) / (gradLen * subFreq * pxScale);
+  float subLine = (1.0 - smoothstep(0.35, 1.25, subDistPx)) * (1.0 - nodalLine);
+
+  float ampShade = smoothstep(0.0, 1.35, abs(field));
+  float vignette = smoothstep(1.45, 0.15, length(p));
+
+  vec3 vellum = mix(vec3(0.925, 0.905, 0.865), vec3(0.975, 0.962, 0.935), vignette);
+  vellum *= mix(1.0, 0.955, ampShade);
+  vec3 light = mix(vellum, vec3(0.76, 0.26, 0.14), subLine * 0.52);
+  light = mix(light, vec3(0.09, 0.10, 0.12), nodalLine * 0.96);
+
+  vec3 bronze = mix(vec3(0.045, 0.042, 0.038), vec3(0.105, 0.092, 0.072), vignette);
+  bronze *= mix(0.88, 1.12, ampShade);
+  vec3 dark = mix(bronze, vec3(0.34, 0.52, 0.62), subLine * 0.45);
+  dark = mix(dark, vec3(0.95, 0.82, 0.48), nodalLine * 0.96);
+
+  emit(light, dark);
+}`
+
+// Schwarzschild null-geodesic gravitational lensing (RK4), Novikov-Thorne thin accretion disk,
+// relativistic Doppler beaming (g^4), Krystek Planckian blackbody spectrum, AgX tonemapping,
+// and interactive 3D orbital camera drag/zoom via uCamera.
+const BLACKHOLE = `${PRELUDE}
+const float PI = 3.14159265359;
+
+uint bhPcg(uint v) {
+  uint s = v * 747796405u + 2891336453u;
+  uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+
+vec2 bhHash22(vec2 p) {
+  uvec2 q = uvec2(ivec2(floor(p)));
+  uint h1 = bhPcg(q.x * 1597334673u ^ q.y * 3812015801u);
+  uint h2 = bhPcg(h1 ^ 2798796415u);
+  return vec2(h1, h2) * (1.0 / 4294967296.0);
+}
+
+float bhHash12(vec2 p) {
+  uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u);
+  return float(bhPcg(q.x ^ q.y)) * (1.0 / 4294967296.0);
+}
+
+vec2 nullOrbitRate(vec2 st) {
+  return vec2(st.y, 1.5 * st.x * st.x - st.x);
+}
+
+vec2 nullOrbitStep(vec2 st, float h) {
+  vec2 k1 = nullOrbitRate(st);
+  vec2 k2 = nullOrbitRate(st + 0.5 * h * k1);
+  vec2 k3 = nullOrbitRate(st + 0.5 * h * k2);
+  vec2 k4 = nullOrbitRate(st + h * k3);
+  return st + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
+}
+
+vec3 planckBlackbody(float kelvin) {
+  float T = clamp(kelvin, 1000.0, 15000.0);
+  float u = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T)
+    / (1.0 + 8.42420235e-4 * T + 7.08145163e-7 * T * T);
+  float v = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T)
+    / (1.0 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
+  float x = 3.0 * u / (2.0 * u - 8.0 * v + 4.0);
+  float y = 2.0 * v / (2.0 * u - 8.0 * v + 4.0);
+  vec3 xyz = vec3(x / y, 1.0, (1.0 - x - y) / y);
+  vec3 rgb = xyz * mat3(
+    3.2406, -1.5372, -0.4986,
+    -0.9689, 1.8758, 0.0415,
+    0.0557, -0.2040, 1.0570
+  );
+  rgb = max(rgb, vec3(0.0));
+  return rgb / max(max(rgb.r, rgb.g), max(rgb.b, 1e-6));
+}
+
+vec3 agxTonemap(vec3 c) {
+  const mat3 inset = mat3(
+    0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+    0.0784335999999992, 0.878468636469772, 0.0784336,
+    0.0792237451477643, 0.0791661274605434, 0.879142973793104
+  );
+  const mat3 outset = mat3(
+    1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+    -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+    -0.0990297440797205, -0.0989611768448433, 1.15107367264116
+  );
+  const float minEv = -12.47393;
+  const float maxEv = 4.026069;
+  c = inset * max(c, vec3(0.0));
+  c = clamp((log2(max(c, vec3(1e-10))) - minEv) / (maxEv - minEv), 0.0, 1.0);
+  vec3 x2 = c * c;
+  vec3 x4 = x2 * x2;
+  c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+  c = outset * c;
+  return pow(max(c, vec3(0.0)), vec3(2.2));
+}
+
+vec3 linearToSrgbExact(vec3 c) {
+  c = max(c, vec3(0.0));
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+vec4 evaluateDisk(vec3 p, float gShift, float rOuter, float t) {
+  float r = length(p);
+  float az = atan(p.z, p.x);
+
+  float omega = 2.15 / pow(max(r / 3.0, 0.55), 1.38);
+  float phi = az - t * omega;
+  float spiralA = phi + 2.35 * log(max(r, 1.0));
+  float spiralB = phi * 2.0 - t * 0.45 + 3.8 * log(max(r, 1.0));
+  vec2 csA = vec2(cos(spiralA), sin(spiralA));
+  vec2 csB = vec2(cos(spiralB), sin(spiralB));
+
+  float n1 = vnoise(vec2(r * 1.45, dot(csA, vec2(2.8, 1.9))) + csA * 0.85);
+  float n2 = vnoise(vec2(r * 3.40 - t * 0.35, dot(csB, vec2(4.2, -3.1))) + csB * 1.1);
+  float n3 = vnoise(vec2(r * 6.80, dot(csA, vec2(-6.5, 5.2))) + csB * 0.6);
+  float fbmVal = 0.52 * n1 + 0.32 * n2 + 0.16 * n3;
+
+  float ribbon = 0.5 + 0.5 * sin(r * 7.5 + 7.2 * fbmVal + 2.4 * csA.x - t * 1.2);
+  ribbon = pow(clamp(ribbon, 0.0, 1.0), 1.55);
+  float flare = smoothstep(0.62, 0.94, n1 * 0.55 + n2 * 0.45) * (0.65 + 0.35 * sin(spiralB));
+
+  float density = mix(0.14, 1.65, ribbon * (0.45 + 0.85 * fbmVal)) + flare * 1.15;
+  float radialEnv = smoothstep(2.82, 3.35, r) * (1.0 - smoothstep(rOuter * 0.55, rOuter, r));
+  float ntFactor = pow(max(1.0 - sqrt(2.72 / max(r, 2.75)), 0.04), 0.25);
+  float T_emit = 5900.0 * pow(3.0 / max(r, 2.8), 0.70) * (0.76 + 0.38 * ntFactor);
+  float T_obs = T_emit * gShift * (0.82 + 0.36 * ribbon + 0.22 * flare);
+
+  float beam = pow(clamp(gShift, 0.20, 2.45), 4.0);
+  vec3 emitCol = planckBlackbody(T_obs) * radialEnv * density * beam * (4.8 / sqrt(max(r, 2.5)));
+  float opticalDepth = clamp(radialEnv * density * 0.68, 0.0, 0.90);
+  return vec4(emitCol, opticalDepth);
+}
+
+vec3 lensedStarfield(vec3 dir) {
+  vec2 sph = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0)));
+  vec3 stars = vec3(0.0);
+  for (int layer = 0; layer < 2; layer++) {
+    float scale = layer == 0 ? 105.0 : 195.0;
+    vec2 q = sph * scale + float(layer) * 37.0;
+    vec2 id = floor(q);
+    vec2 f = fract(q);
+    vec2 h = bhHash22(id + float(layer) * 91.0);
+    float h3 = bhHash12(id * 1.7 + float(layer) * 53.0);
+    float thresh = layer == 0 ? 0.948 : 0.968;
+    float mask = step(thresh, h3);
+    vec2 d = f - mix(vec2(0.18), vec2(0.82), h);
+    float pt = exp(-dot(d, d) * (layer == 0 ? 115.0 : 165.0)) * mask;
+    vec3 starCol = planckBlackbody(mix(3400.0, 11500.0, h.x));
+    float mag = mix(0.35, 2.4, pow(h.y, 2.1));
+    stars += starCol * pt * mag;
+  }
+  float galLat = dir.y * 0.82 + dir.x * 0.45 - dir.z * 0.34;
+  float band = exp(-galLat * galLat * 9.5);
+  float dust = vnoise(dir.xz * 4.2 + vec2(dir.y * 2.8, 1.2)) * 0.65
+    + vnoise(dir.xz * 9.0 - vec2(dir.y * 4.5, 3.1)) * 0.35;
+  vec3 nebula = vec3(0.0025, 0.0035, 0.0068) + vec3(0.026, 0.020, 0.030) * band * dust * dust;
+  return nebula + stars;
+}
+
+void main() {
+  vec2 uv = (2.0 * gl_FragCoord.xy - uRes) / uRes.y;
+  float rOuter = 10.5;
+  float t = uTime * 1.15;
+
+  float camAz = t * 0.16 + uCamera.x;
+  float incl = clamp(0.22 + 0.075 * sin(t * 0.24) + uCamera.y, -1.28, 1.28);
+  float roll = -0.18 + 0.06 * cos(t * 0.21);
+  float cr = cos(roll), sr = sin(roll);
+  vec2 framedUv = mat2(cr, -sr, sr, cr) * (uv - vec2(-0.10, -0.05));
+
+  float camR = clamp(16.5 * max(uCamera.z, 0.4), 9.0, 32.0);
+  vec3 radial = vec3(cos(incl) * sin(camAz), sin(incl), cos(incl) * cos(camAz));
+  vec3 ro = camR * radial;
+  vec3 wCam = normalize(-ro);
+  vec3 uCam = normalize(cross(wCam, vec3(0.0, 1.0, 0.0)));
+  vec3 vCam = cross(uCam, wCam);
+  vec3 rd = normalize(framedUv.x * uCam + framedUv.y * vCam + 2.35 * wCam);
+
+  vec3 side = rd - dot(rd, radial) * radial;
+  float sine = length(side);
+  side /= max(sine, 1e-8);
+
+  float u0 = 1.0 / camR;
+  vec2 orbit = vec2(u0, -dot(rd, radial) * u0 * sqrt(1.0 - u0) / max(sine, 1e-8));
+  float crossing = mod(atan(-radial.y, side.y), PI);
+  float phi = 0.0;
+
+  vec4 hit1 = vec4(0.0);
+  vec4 hit2 = vec4(0.0);
+  int hitCount = 0;
+  bool escaped = false;
+  vec3 escapeDir = vec3(0.0);
+  float minR = 100.0;
+
+  for (int i = 0; i < 96; i++) {
+    float dPhi = orbit.x > 0.24 ? 0.062 : 0.135;
+    vec2 next = nullOrbitStep(orbit, dPhi);
+    minR = min(minR, 1.0 / max(orbit.x, 1e-4));
+
+    if (phi + dPhi >= crossing) {
+      float subStep = clamp(crossing - phi, 0.0, dPhi);
+      vec2 atDisk = nullOrbitStep(orbit, subStep);
+      if (atDisk.x > 1.0 / rOuter && atDisk.x < 1.0 / 2.82) {
+        vec3 er = cos(crossing) * radial + sin(crossing) * side;
+        vec3 ep = -sin(crossing) * radial + cos(crossing) * side;
+        vec3 view = normalize(atDisk.y * er - atDisk.x * sqrt(max(1.0 - atDisk.x, 1e-5)) * ep);
+        vec3 pos = er / atDisk.x;
+        float r = length(pos);
+        float vOrb = inversesqrt(max(2.0 * (r - 1.0), 0.1));
+        vec3 tangent = vec3(-pos.z, 0.0, pos.x) / r;
+        float gShift = sqrt(max((1.0 - 1.0 / r) * (1.0 - vOrb * vOrb), 1e-5))
+          / max(1.0 - vOrb * dot(tangent, view), 0.08);
+        if (hitCount == 0) {
+          hit1 = vec4(pos.xz, gShift, 1.0);
+          hitCount = 1;
+        } else if (hitCount == 1) {
+          hit2 = vec4(pos.xz, gShift, 1.0);
+          hitCount = 2;
+        }
+      }
+      crossing += PI;
+    }
+
+    if (next.x >= 0.995 || sine < 1e-7) {
+      break;
+    }
+    if (next.x <= 0.0 && phi > 0.3) {
+      float escPhi = phi + dPhi * orbit.x / max(orbit.x - next.x, 1e-6);
+      escapeDir = normalize(cos(escPhi) * radial + sin(escPhi) * side);
+      escaped = true;
+      break;
+    }
+    orbit = next;
+    phi += dPhi;
+  }
+
+  vec3 accum = vec3(0.0);
+  float transmittance = 1.0;
+  if (hit1.w > 0.5) {
+    vec4 s1 = evaluateDisk(vec3(hit1.x, 0.0, hit1.y), hit1.z, rOuter, t);
+    accum += s1.rgb;
+    transmittance *= (1.0 - s1.a);
+  }
+  if (hit2.w > 0.5 && transmittance > 0.02) {
+    vec4 s2 = evaluateDisk(vec3(hit2.x, 0.0, hit2.y), hit2.z, rOuter, t);
+    accum += transmittance * s2.rgb;
+    transmittance *= (1.0 - s2.a);
+  }
+  if (escaped && minR < 1.62) {
+    float pRing = exp(-abs(minR - 1.505) * 38.0);
+    accum += planckBlackbody(5800.0) * pRing * 0.65 * transmittance;
+  }
+
+  vec3 sky = escaped ? lensedStarfield(escapeDir) : vec3(0.0);
+  vec3 dark = linearToSrgbExact(agxTonemap((accum + transmittance * sky) * 1.18));
+
+  float diskLum = dot(accum, vec3(0.2126, 0.7152, 0.0722));
+  vec3 plateGround = mix(vec3(0.95, 0.94, 0.91), vec3(0.88, 0.89, 0.91), clamp(length(uv) * 0.45, 0.0, 1.0));
+  vec3 light = mix(plateGround, vec3(0.045, 0.05, 0.065), escaped ? 0.0 : transmittance);
+  vec3 coronaWarm = linearToSrgbExact(agxTonemap(accum * 1.32));
+  float coronaMask = clamp(1.0 - exp(-diskLum * 1.55), 0.0, 1.0);
+  light = mix(light, mix(vec3(0.26, 0.17, 0.11), coronaWarm, 0.78), coronaMask);
+
+  emit(light, dark);
+}`
 
 // Prismatic silk caustics: flowing domain-warped optical ribbons crossed by crisp fluted
 // contour ribs and glowing caustic crests, engineered to give curved glass bevels rich
@@ -353,6 +668,8 @@ void main() {
 }`
 
 export const WALLPAPER_FRAGMENT_SHADERS: Readonly<Record<WallpaperScene, string>> = {
+  chladni: CHLADNI,
+  blackhole: BLACKHOLE,
   prism: PRISM,
   folds: FOLDS,
   lava: LAVA,

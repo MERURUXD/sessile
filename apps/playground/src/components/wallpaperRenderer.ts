@@ -24,6 +24,7 @@ interface SceneProgram {
   uRes: WebGLUniformLocation | null
   uTime: WebGLUniformLocation | null
   uDark: WebGLUniformLocation | null
+  uCamera: WebGLUniformLocation | null
 }
 
 export interface WallpaperRenderer {
@@ -56,13 +57,25 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
   let vao: WebGLVertexArrayObject | null = gl.createVertexArray()
   let lost = false
 
-  let scene: WallpaperScene = 'folds'
+  let scene: WallpaperScene = 'chladni'
   let dark = 0
   let darkTarget = 0
   let playing = true
   let raf = 0
   let lastMs = 0
   let drawnMs = -Infinity
+
+  // Interactive orbital camera for the blackhole scene (drag empty backdrop to orbit, wheel to zoom, dblclick to reset).
+  let camYaw = 0
+  let camPitch = 0
+  let camZoom = 1
+  let targetYaw = 0
+  let targetPitch = 0
+  let targetZoom = 1
+  let dragging = false
+  let activePointerId: number | null = null
+  let lastPtrX = 0
+  let lastPtrY = 0
 
   const getProgram = (name: WallpaperScene): SceneProgram | null => {
     if (programs.has(name)) return programs.get(name) ?? null
@@ -80,6 +93,7 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
           uRes: gl.getUniformLocation(program, 'uRes'),
           uTime: gl.getUniformLocation(program, 'uTime'),
           uDark: gl.getUniformLocation(program, 'uDark'),
+          uCamera: gl.getUniformLocation(program, 'uCamera'),
         }
       } else {
         console.error(gl.getProgramInfoLog(program))
@@ -113,6 +127,9 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
     gl.uniform1f(entry.uTime, playing ? (nowMs - EPOCH_MS) / 1000 : STILL_TIME_S)
     // Smoothstep the fade so the crossfade eases in and out.
     gl.uniform1f(entry.uDark, dark * dark * (3 - 2 * dark))
+    if (entry.uCamera) {
+      gl.uniform4f(entry.uCamera, camYaw, camPitch, camZoom, dragging ? 1 : 0)
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
@@ -127,7 +144,16 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
           ? Math.min(darkTarget, dark + stepAmount)
           : Math.max(darkTarget, dark - stepAmount)
     }
-    const fading = dark !== darkTarget
+    const damp = 1 - Math.exp(-Math.max(dt, 0.016) * 14)
+    camYaw += (targetYaw - camYaw) * damp
+    camPitch += (targetPitch - camPitch) * damp
+    camZoom += (targetZoom - camZoom) * damp
+    const camMoving =
+      dragging ||
+      Math.abs(targetYaw - camYaw) > 5e-4 ||
+      Math.abs(targetPitch - camPitch) > 5e-4 ||
+      Math.abs(targetZoom - camZoom) > 5e-4
+    const fading = dark !== darkTarget || camMoving
     // A few ms of slack keeps 60 Hz displays on every other frame instead of drifting.
     if (!playing || fading || nowMs - drawnMs >= FRAME_MS - 4) {
       drawnMs = nowMs
@@ -161,6 +187,66 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
 
+  const INTERACTIVE_UI =
+    'button, input, textarea, select, a, label, .hud-plate, .pg-panel, .pg-blob-label, [data-node-id], [role="button"], [role="tab"], [role="radio"], [role="slider"], [role="menuitem"], .cw-scroll'
+
+  const isBackdropTarget = (target: EventTarget | null): boolean => {
+    if (!(target instanceof Element)) return true
+    return !target.closest(INTERACTIVE_UI)
+  }
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (scene !== 'blackhole' || e.button !== 0 || e.defaultPrevented) return
+    if (!isBackdropTarget(e.target)) return
+    dragging = true
+    activePointerId = e.pointerId
+    lastPtrX = e.clientX
+    lastPtrY = e.clientY
+    document.body.style.cursor = 'grabbing'
+    kick()
+  }
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!dragging || e.pointerId !== activePointerId) return
+    const dx = e.clientX - lastPtrX
+    const dy = e.clientY - lastPtrY
+    lastPtrX = e.clientX
+    lastPtrY = e.clientY
+    const scale = Math.min(window.innerWidth, window.innerHeight) || 800
+    targetYaw -= (dx / scale) * 4.2
+    targetPitch = Math.max(-1.45, Math.min(1.15, targetPitch + (dy / scale) * 3.0))
+    kick()
+  }
+
+  const endDrag = (e: PointerEvent) => {
+    if (!dragging || e.pointerId !== activePointerId) return
+    dragging = false
+    activePointerId = null
+    document.body.style.cursor = ''
+  }
+
+  const onWheel = (e: WheelEvent) => {
+    if (scene !== 'blackhole' || !isBackdropTarget(e.target)) return
+    const factor = Math.exp(e.deltaY * 0.0012)
+    targetZoom = Math.max(0.55, Math.min(1.85, targetZoom * factor))
+    kick()
+  }
+
+  const onDblClick = (e: MouseEvent) => {
+    if (scene !== 'blackhole' || !isBackdropTarget(e.target)) return
+    targetYaw = 0
+    targetPitch = 0
+    targetZoom = 1
+    kick()
+  }
+
+  window.addEventListener('pointerdown', onPointerDown)
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', endDrag)
+  window.addEventListener('pointercancel', endDrag)
+  window.addEventListener('wheel', onWheel, { passive: true })
+  window.addEventListener('dblclick', onDblClick)
+
   const observer = new ResizeObserver(() => {
     drawnMs = -Infinity
     kick()
@@ -190,6 +276,13 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
       observer.disconnect()
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', endDrag)
+      window.removeEventListener('pointercancel', endDrag)
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('dblclick', onDblClick)
+      document.body.style.cursor = ''
       if (!lost) {
         for (const entry of programs.values()) {
           if (entry) gl.deleteProgram(entry.program)
