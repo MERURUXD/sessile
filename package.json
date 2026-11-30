@@ -16,12 +16,15 @@
     "test": "pnpm -r test",
     "test:browser": "pnpm --filter @sessile/browser-tests test:browser",
     "lint": "oxlint packages apps scripts tests",
+    "size": "size-limit",
     "release:version": "node scripts/release-version.ts",
     "release:check": "node scripts/release-check.ts"
   },
   "devDependencies": {
+    "@size-limit/preset-small-lib": "^14.3.0",
     "@types/node": "^24.19.2",
     "oxlint": "^1.93.0",
+    "size-limit": "^14.3.0",
     "typescript": "~6.0.2"
   }
 }

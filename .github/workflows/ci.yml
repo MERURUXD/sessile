@@ -29,6 +29,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      # Fails when a public entry outgrows its budget in .size-limit.js.
+      - run: pnpm size
       - run: pnpm build
       # Packs every package the way the release workflow does, so line-ending, version or
       # packaging problems show up on the PR instead of at release time.
