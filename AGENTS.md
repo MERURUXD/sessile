@@ -40,6 +40,7 @@ pnpm test         # 全工作区测试
 pnpm test:browser # 真实浏览器渲染测试（Playwright：Chromium / Firefox / WebKit）
 pnpm lint         # oxlint 检查
 pnpm build        # 全工作区构建
+pnpm size         # 检查各公开入口打包后的体积上限（.size-limit.js，CI 每个 PR 都跑）
 pnpm release:check # 按发布方式打包并检查 tarball（CI 每个 PR 都跑）
 ```
 
@@ -47,7 +48,7 @@ pnpm release:check # 按发布方式打包并检查 tarball（CI 每个 PR 都�
 
 - **开工前**：先读本文件，运行 `git status --short` 看清工作区，只改任务需要的文件。
 - **本地文件**：`AGENTS.override.md`、`CLAUDE.md`、`PLAN.md`、`.claude/`、`.agents/`、`.codex/` 是各人的本地配置，已在 `.gitignore` 中，不得强制加入 Git，也不要在仓库文件里引用其中的内容。
-- **每次改动后**：运行 `pnpm typecheck`、`pnpm lint`、`pnpm test`；改动公开 API、导出或打包时再跑 `pnpm build` 和 `pnpm release:check`；改动渲染、光学或 DOM 控制器时跑 `pnpm test:browser`。
+- **每次改动后**：运行 `pnpm typecheck`、`pnpm lint`、`pnpm test`；改动公开 API、导出或打包时再跑 `pnpm build`、`pnpm release:check` 和 `pnpm size`；改动渲染、光学或 DOM 控制器时跑 `pnpm test:browser`。
 - **UI 与光学改动**：在 1280px 和 390px 宽度、浅色和深色下检查，对比 Chromium 折射与回退路径的边缘，并检查中途打断和 `prefers-reduced-motion`。
 - **交付说明**：把已验证和未验证的内容分开列出，未验证的写明原因。
 
