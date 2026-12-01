@@ -10,6 +10,8 @@ name: code-review
 #   variable  OCR_LLM_MODEL          model name
 #   variable  OCR_LLM_USE_ANTHROPIC  'true' for the Anthropic API; unset or 'false'
 #                                    for any OpenAI-compatible API
+#   variable  OCR_LLM_EXTRA_BODY     optional JSON object added to every request body;
+#                                    unset sends no extra fields
 # Until the two secrets and the model are set, the job only leaves a warning.
 
 on:
@@ -98,6 +100,9 @@ jobs:
           llm_auth_token: ${{ secrets.OCR_LLM_AUTH_TOKEN }}
           llm_model: ${{ vars.OCR_LLM_MODEL }}
           llm_use_anthropic: ${{ vars.OCR_LLM_USE_ANTHROPIC || 'false' }}
+          # The action's default body adds a `thinking` field that strict
+          # OpenAI-compatible APIs reject, so send none unless one is configured.
+          llm_extra_body: ${{ vars.OCR_LLM_EXTRA_BODY || '{}' }}
           language: Chinese
           background: ${{ steps.pr.outputs.title || github.event.pull_request.title }}
           base_ref: ${{ steps.pr.outputs.base_ref }}
