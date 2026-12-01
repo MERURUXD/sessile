@@ -121,6 +121,8 @@ jobs:
           # A same-head rerun would otherwise be a no-op, so a comment asks for a
           # full review of the whole pull request.
           full_review: ${{ github.event_name == 'issue_comment' }}
+          # Up to three review rounds per file group (the CLI default, medium, runs two).
+          effort: high
           # Low-severity findings go to the summary instead of inline threads.
           route_severity_below: low
           # Resolve this action's own threads once later commits remove their
