@@ -267,6 +267,8 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       localeGroupAria: 'Language',
       backdropLabel: 'Substrate',
       backdrops: {
+        chladni: 'Chladni',
+        blackhole: 'Black hole',
         prism: 'Prism',
         folds: 'Folds',
         lava: 'Lava',
@@ -539,6 +541,8 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       localeGroupAria: '语言',
       backdropLabel: '基底场景',
       backdrops: {
+        chladni: '克拉尼',
+        blackhole: '黑洞',
         prism: '棱光',
         folds: '褶皱',
         lava: '熔岩',

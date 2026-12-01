@@ -281,6 +281,15 @@
     0 0 0 3.5px var(--accent-indicator);
 }
 
+.hud-swatch[data-scene='chladni'] .hud-swatch-fill {
+  background: linear-gradient(135deg, #f5f0e6 0%, #191c22 52%, #c94624 100%);
+}
+[data-theme='dark'] .hud-swatch[data-scene='chladni'] .hud-swatch-fill {
+  background: linear-gradient(135deg, #16130f 0%, #e5be67 55%, #55859e 100%);
+}
+.hud-swatch[data-scene='blackhole'] .hud-swatch-fill {
+  background: radial-gradient(circle at 50% 50%, #07080c 0% 34%, #f4c67a 52%, #b85d22 76%, #0b0e18 100%);
+}
 .hud-swatch[data-scene='prism'] .hud-swatch-fill {
   background: conic-gradient(
     #2348f5 0deg 95deg,

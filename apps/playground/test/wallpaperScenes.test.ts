@@ -49,3 +49,8 @@ test('every scene ships a GLSL ES 3.0 shader driven by the renderer uniforms', (
 test('the backdrop picker offers every scene plus the DOM test chart', () => {
   assert.deepEqual(BACKDROP_KINDS, [...WALLPAPER_SCENES, 'chart'])
 })
+
+test('chladni is the default wallpaper scene and blackhole exposes interactive camera uniform', () => {
+  assert.equal(WALLPAPER_SCENES[0], 'chladni')
+  assert.ok(WALLPAPER_FRAGMENT_SHADERS.blackhole.includes('uCamera'))
+})
