@@ -1,3 +1,4 @@
+import { OrbitCamera } from './orbitCamera.ts'
 import {
   WALLPAPER_FRAGMENT_SHADERS,
   WALLPAPER_VERTEX_SHADER,
@@ -19,8 +20,87 @@ const STILL_TIME_S = 14
  */
 const EPOCH_MS = typeof performance !== 'undefined' ? performance.now() : 0
 
-// Split panes share camera gestures, but only live blackhole canvases can start one.
-const interactiveCanvases = new WeakSet<EventTarget>()
+/**
+ * The blackhole camera is a single shared state, so split panes cannot drift apart and a pane
+ * opened mid-session starts from the current view. Gestures start only on live blackhole
+ * canvases, and the window listeners exist only while at least one is registered, so each
+ * pointer event moves the camera once however many panes are open.
+ */
+export const blackholeCamera = new OrbitCamera()
+const interactiveCanvases = new Set<EventTarget>()
+const cameraWatchers = new Set<() => void>()
+
+const notifyCamera = () => {
+  for (const kick of cameraWatchers) kick()
+}
+
+const releaseGesture = () => {
+  blackholeCamera.release()
+  document.body.style.cursor = ''
+}
+
+const onCameraPointerDown = (e: PointerEvent) => {
+  if (e.button !== 0 || e.defaultPrevented || !interactiveCanvases.has(e.target as EventTarget)) {
+    return
+  }
+  if (!blackholeCamera.pointerDown(e.pointerId, e.clientX, e.clientY)) return
+  document.body.style.cursor = 'grabbing'
+  notifyCamera()
+}
+
+const onCameraPointerMove = (e: PointerEvent) => {
+  const viewport = Math.min(window.innerWidth, window.innerHeight) || 800
+  if (blackholeCamera.pointerMove(e.pointerId, e.clientX, e.clientY, viewport)) notifyCamera()
+}
+
+const onCameraPointerEnd = (e: PointerEvent) => {
+  if (!blackholeCamera.pointerUp(e.pointerId)) return
+  if (!blackholeCamera.grabbed) document.body.style.cursor = ''
+  notifyCamera()
+}
+
+const onCameraDblClick = (e: MouseEvent) => {
+  if (!interactiveCanvases.has(e.target as EventTarget)) return
+  blackholeCamera.reset()
+  notifyCamera()
+}
+
+/** Non-passive on purpose: a trackpad pinch or Ctrl+wheel would otherwise also zoom the page. */
+const onCameraWheel = (e: WheelEvent) => {
+  e.preventDefault()
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight || 800 : 1
+  blackholeCamera.wheel(e.deltaY * unit, e.ctrlKey)
+  notifyCamera()
+}
+
+function registerInteractiveCanvas(canvas: HTMLCanvasElement, kick: () => void): void {
+  if (interactiveCanvases.has(canvas)) return
+  if (interactiveCanvases.size === 0) {
+    window.addEventListener('pointerdown', onCameraPointerDown)
+    window.addEventListener('pointermove', onCameraPointerMove)
+    window.addEventListener('pointerup', onCameraPointerEnd)
+    window.addEventListener('pointercancel', onCameraPointerEnd)
+    window.addEventListener('dblclick', onCameraDblClick)
+  }
+  interactiveCanvases.add(canvas)
+  cameraWatchers.add(kick)
+  canvas.addEventListener('wheel', onCameraWheel, { passive: false })
+}
+
+function unregisterInteractiveCanvas(canvas: HTMLCanvasElement, kick: () => void): boolean {
+  if (!interactiveCanvases.delete(canvas)) return false
+  cameraWatchers.delete(kick)
+  canvas.removeEventListener('wheel', onCameraWheel)
+  if (interactiveCanvases.size === 0) {
+    window.removeEventListener('pointerdown', onCameraPointerDown)
+    window.removeEventListener('pointermove', onCameraPointerMove)
+    window.removeEventListener('pointerup', onCameraPointerEnd)
+    window.removeEventListener('pointercancel', onCameraPointerEnd)
+    window.removeEventListener('dblclick', onCameraDblClick)
+    releaseGesture()
+  }
+  return true
+}
 
 interface SceneProgram {
   program: WebGLProgram
@@ -67,18 +147,6 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
   let raf = 0
   let lastMs = 0
   let drawnMs = -Infinity
-
-  // Interactive orbital camera for the blackhole scene (drag empty backdrop to orbit, wheel to zoom, dblclick to reset).
-  let camYaw = 0
-  let camPitch = 0
-  let camZoom = 1
-  let targetYaw = 0
-  let targetPitch = 0
-  let targetZoom = 1
-  let dragging = false
-  let activePointerId: number | null = null
-  let lastPtrX = 0
-  let lastPtrY = 0
 
   const getProgram = (name: WallpaperScene): SceneProgram | null => {
     if (programs.has(name)) return programs.get(name) ?? null
@@ -131,7 +199,7 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
     // Smoothstep the fade so the crossfade eases in and out.
     gl.uniform1f(entry.uDark, dark * dark * (3 - 2 * dark))
     if (entry.uCamera) {
-      gl.uniform4f(entry.uCamera, camYaw, camPitch, camZoom, dragging ? 1 : 0)
+      gl.uniform4f(entry.uCamera, blackholeCamera.yaw, blackholeCamera.pitch, blackholeCamera.zoom, blackholeCamera.grabbed ? 1 : 0)
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
@@ -147,15 +215,7 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
           ? Math.min(darkTarget, dark + stepAmount)
           : Math.max(darkTarget, dark - stepAmount)
     }
-    const damp = 1 - Math.exp(-Math.max(dt, 0.016) * 14)
-    camYaw += (targetYaw - camYaw) * damp
-    camPitch += (targetPitch - camPitch) * damp
-    camZoom += (targetZoom - camZoom) * damp
-    const camMoving =
-      dragging ||
-      Math.abs(targetYaw - camYaw) > 5e-4 ||
-      Math.abs(targetPitch - camPitch) > 5e-4 ||
-      Math.abs(targetZoom - camZoom) > 5e-4
+    const camMoving = scene === 'blackhole' && blackholeCamera.step(nowMs)
     const fading = dark !== darkTarget || camMoving
     // A few ms of slack keeps 60 Hz displays on every other frame instead of drifting.
     if (!playing || fading || nowMs - drawnMs >= FRAME_MS - 4) {
@@ -192,70 +252,9 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
 
   let previousTouchAction = ''
 
-  const isBackdropTarget = (target: EventTarget | null): boolean =>
-    target !== null && interactiveCanvases.has(target)
-
-  const stopDragging = () => {
-    if (!dragging) return
-    dragging = false
-    activePointerId = null
-    document.body.style.cursor = ''
-  }
-
   const disableInteraction = () => {
-    if (interactiveCanvases.delete(canvas)) canvas.style.touchAction = previousTouchAction
-    stopDragging()
+    if (unregisterInteractiveCanvas(canvas, kick)) canvas.style.touchAction = previousTouchAction
   }
-
-  const onPointerDown = (e: PointerEvent) => {
-    if (scene !== 'blackhole' || dragging || e.button !== 0 || e.defaultPrevented) return
-    if (!isBackdropTarget(e.target)) return
-    dragging = true
-    activePointerId = e.pointerId
-    lastPtrX = e.clientX
-    lastPtrY = e.clientY
-    document.body.style.cursor = 'grabbing'
-    kick()
-  }
-
-  const onPointerMove = (e: PointerEvent) => {
-    if (!dragging || e.pointerId !== activePointerId) return
-    const dx = e.clientX - lastPtrX
-    const dy = e.clientY - lastPtrY
-    lastPtrX = e.clientX
-    lastPtrY = e.clientY
-    const scale = Math.min(window.innerWidth, window.innerHeight) || 800
-    targetYaw -= (dx / scale) * 4.2
-    targetPitch = Math.max(-1.45, Math.min(1.15, targetPitch + (dy / scale) * 3.0))
-    kick()
-  }
-
-  const endDrag = (e: PointerEvent) => {
-    if (!dragging || e.pointerId !== activePointerId) return
-    stopDragging()
-  }
-
-  const onWheel = (e: WheelEvent) => {
-    if (scene !== 'blackhole' || !isBackdropTarget(e.target)) return
-    const factor = Math.exp(e.deltaY * 0.0012)
-    targetZoom = Math.max(0.55, Math.min(1.85, targetZoom * factor))
-    kick()
-  }
-
-  const onDblClick = (e: MouseEvent) => {
-    if (scene !== 'blackhole' || !isBackdropTarget(e.target)) return
-    targetYaw = 0
-    targetPitch = 0
-    targetZoom = 1
-    kick()
-  }
-
-  window.addEventListener('pointerdown', onPointerDown)
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', endDrag)
-  window.addEventListener('pointercancel', endDrag)
-  window.addEventListener('wheel', onWheel, { passive: true })
-  window.addEventListener('dblclick', onDblClick)
 
   const observer = new ResizeObserver(() => {
     drawnMs = -Infinity
@@ -269,8 +268,9 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
       scene = next
       if (scene === 'blackhole') {
         previousTouchAction = canvas.style.touchAction
+        // Lets one- and two-finger touches reach the camera instead of panning or zooming the page.
         canvas.style.touchAction = 'none'
-        interactiveCanvases.add(canvas)
+        registerInteractiveCanvas(canvas, kick)
       } else {
         disableInteraction()
       }
@@ -293,12 +293,6 @@ export function createWallpaperRenderer(canvas: HTMLCanvasElement): WallpaperRen
       observer.disconnect()
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerup', endDrag)
-      window.removeEventListener('pointercancel', endDrag)
-      window.removeEventListener('wheel', onWheel)
-      window.removeEventListener('dblclick', onDblClick)
       disableInteraction()
       if (!lost) {
         for (const entry of programs.values()) {
