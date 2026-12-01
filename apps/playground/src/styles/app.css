@@ -82,6 +82,42 @@
   background: var(--ink-faint);
 }
 
+.hud-links-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.hud-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -3px -6px -3px -4px;
+}
+
+.hud-link {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.hud-link:hover {
+  color: var(--ink);
+  background: var(--surface-recessed);
+}
+
+.hud-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .hud-env {
   position: fixed;
   top: 18px;
@@ -1380,6 +1416,7 @@
     order: 1;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
     padding: 8px 12px;
@@ -1399,6 +1436,18 @@
 
   .hud-wordmark {
     font-size: 20px;
+  }
+
+  .hud-identity {
+    gap: 8px;
+  }
+
+  .hud-links-sep {
+    display: none;
+  }
+
+  .hud-links {
+    margin: 0;
   }
 
   .hud-identity .hud-hairline,
@@ -1527,6 +1576,7 @@
 @media (prefers-reduced-motion: reduce) {
   .hud-seg-btn,
   .hud-util-btn,
+  .hud-link,
   .hud-tab,
   .hud-swatch,
   .hud-tune-btn,
