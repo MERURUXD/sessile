@@ -1,0 +1,9 @@
+{
+  "rules": [
+    {
+      "path": "**/*",
+      "merge_system_rule": true,
+      "rule": "按仓库根目录 AGENTS.md 的约定审查，重点看：\n1. `@sessile/core` 必须保持零运行时依赖、与框架无关，不得引入 React 或其他框架、重型运行时库。\n2. 宿主隔离：`@sessile/dom` 只能通过标准 `getComputedStyle` 读取光学属性，不得硬编码宿主应用的私有 CSS 变量；`@sessile/react` 用原生 `matchMedia`，不依赖 `motion/react` 等动画库；`@sessile/presets` 的菜单或业务语义不得进入 `core` 或 `dom`。\n3. 入口边界：各包主入口只放稳定 API，可选、实验性或内部辅助走子路径；增删导出要同步更新各包 `test/exports.test.ts` 快照和 CHANGELOG 的 Unreleased。\n4. 渐进增强：`backdrop-filter: url(#svg)` 只在 Chromium 走折射；Safari / Firefox 必须保留 SDF `clip-path` 轮廓、磨砂底色和高光边，不得用截图替代实时 DOM。\n5. 每帧热路径（SDF 求值、轮廓提取、Stored-PNG 生成）复用预分配的 TypedArray，不要在每帧分配内存或引起布局抖动。\n6. 多图元 smin、Marching Squares 与 WebGL2 shader 的边界对齐精度和数值稳定性。\n7. 动画中途打断、`prefers-reduced-motion` 和降级分支是否仍然正常。\n8. 修复要针对根因，不接受临时补丁、延时或特殊分支。\n代码注释与 JSDoc 应使用简洁英文。只报告能实际触发的问题，指出触发条件和后果；不要提纯风格建议。"
+    }
+  ]
+}
