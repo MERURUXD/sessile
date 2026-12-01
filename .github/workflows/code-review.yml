@@ -23,9 +23,7 @@ on:
     types: [created]
 
 permissions:
-  # `write` only because GitHub requires repository write access to resolve
-  # review threads (resolve_outdated below); nothing in this job pushes.
-  contents: write
+  contents: read
   pull-requests: write
 
 # Matching events share one group per pull request, so a new push cancels the
@@ -125,6 +123,3 @@ jobs:
           effort: high
           # Low-severity findings go to the summary instead of inline threads.
           route_severity_below: low
-          # Resolve this action's own threads once later commits remove their
-          # lines; threads someone replied to are left alone.
-          resolve_outdated: 'true'
