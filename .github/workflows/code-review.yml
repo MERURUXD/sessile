@@ -87,11 +87,15 @@ jobs:
             core.setOutput('base_ref', pr.base.ref);
             core.setOutput('head_sha', pr.head.sha);
             core.setOutput('title', pr.title);
+            // A comment on a fork's pull request must not spend the API key either.
+            const sameRepo = pr.head.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`;
+            core.setOutput('same_repo', String(sameRepo));
+            if (!sameRepo) core.notice('Skipping review: the pull request comes from a fork.');
 
       # The action reviews the diff from git objects and never runs code from
       # the pull request.
       - name: Review
-        if: env.HAS_MODEL == 'true'
+        if: env.HAS_MODEL == 'true' && steps.pr.outputs.same_repo != 'false'
         # alibaba/open-code-review v1.14.6
         uses: alibaba/open-code-review@9791d18ca4efa33e750492351ca764d655128d81
         with:
