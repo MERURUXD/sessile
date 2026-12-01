@@ -42,6 +42,7 @@ import {
   INITIAL_DRAG_NODE_META,
   createExtraDropletInput,
   createInitialDragMergeNodes,
+  resolveDragMergeScale,
   updateWireframeDom,
   type GlobalGlassMaterial,
 } from '../labDefaults.ts'
@@ -151,6 +152,8 @@ export function DragMergeLab({
   const stageSizeRef = useRef<Size>(DEFAULT_STAGE_SIZE)
   const userInteractedRef = useRef(false)
   const nextExtraIdxRef = useRef(1)
+  // Scale of the current default layout; added droplets reuse it so they match their siblings.
+  const layoutScaleRef = useRef(1)
 
   const [initialSeed] = useState(() => {
     const nodes = createInitialDragMergeNodes(DEFAULT_STAGE_SIZE)
@@ -246,6 +249,13 @@ export function DragMergeLab({
     }
   }, [])
 
+  const applyLayoutScale = useCallback((size: Size): number => {
+    const scale = resolveDragMergeScale(size)
+    layoutScaleRef.current = scale
+    stageRef.current?.style.setProperty('--pg-showcase-scale', String(scale))
+    return scale
+  }, [])
+
   const ensureLoop = useCallback(() => {
     const loop = loopRef.current
     if (loop && !loop.isRunning()) {
@@ -289,7 +299,7 @@ export function DragMergeLab({
     const size = stageSizeRef.current
     const seedNodes = userInteractedRef.current
       ? nodesSnapshotRef.current
-      : createInitialDragMergeNodes(size)
+      : createInitialDragMergeNodes(size, layoutScaleRef.current)
 
     const ctrl = createDragMergeController({
       nodes: seedNodes,
@@ -343,7 +353,7 @@ export function DragMergeLab({
         ctrl.setBounds(bounds)
 
         if (!userInteractedRef.current && size.width > 0 && size.height > 0) {
-          const responsiveNodes = createInitialDragMergeNodes(size)
+          const responsiveNodes = createInitialDragMergeNodes(size, applyLayoutScale(size))
           nodesSnapshotRef.current = responsiveNodes
           ctrl.setReducedMotion(true)
           for (const input of responsiveNodes) {
@@ -361,7 +371,7 @@ export function DragMergeLab({
       },
       { emitInitial: true },
     )
-  }, [applyFrameToDom])
+  }, [applyFrameToDom, applyLayoutScale])
 
   const toStagePoint = (clientX: number, clientY: number) => {
     const stageEl = stageRef.current
@@ -420,7 +430,7 @@ export function DragMergeLab({
     if (!ctrl || ctrl.getState().nodes.length >= MAX_GPU_PRIMITIVES) return
     userInteractedRef.current = true
     const idx = nextExtraIdxRef.current++
-    const input = createExtraDropletInput(idx, stageSizeRef.current)
+    const input = createExtraDropletInput(idx, stageSizeRef.current, layoutScaleRef.current)
     ctrl.addNode(input)
     nodesSnapshotRef.current = snapshotNodeInputs(ctrl)
     setExtraIndices((prev) => ({ ...prev, [input.id]: idx }))
@@ -445,7 +455,10 @@ export function DragMergeLab({
     const ctrl = ctrlRef.current
     if (!ctrl) return
     userInteractedRef.current = false
-    const fresh = createInitialDragMergeNodes(stageSizeRef.current)
+    const fresh = createInitialDragMergeNodes(
+      stageSizeRef.current,
+      applyLayoutScale(stageSizeRef.current),
+    )
     for (const node of [...ctrl.getState().nodes]) {
       if (!INITIAL_DRAG_NODE_META[node.id]) {
         ctrl.removeNode(node.id)

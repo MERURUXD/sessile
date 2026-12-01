@@ -1080,15 +1080,16 @@
   color: var(--glass-ink);
   text-shadow: var(--glass-halo);
   pointer-events: none;
-  font-size: var(--text-base);
+  /* Labels track the showcase scale so text keeps its proportion to the glass it sits on. */
+  font-size: calc(var(--text-base) * var(--pg-showcase-scale, 1));
   font-weight: 650;
   line-height: 1.15;
-  padding: 6px;
+  padding: calc(6px * var(--pg-showcase-scale, 1));
 }
 
 .pg-blob-sub {
-  margin-top: 2px;
-  font-size: var(--text-sm);
+  margin-top: calc(2px * var(--pg-showcase-scale, 1));
+  font-size: calc(var(--text-sm) * var(--pg-showcase-scale, 1));
   font-weight: 500;
   color: var(--glass-ink-soft);
 }
@@ -1225,7 +1226,7 @@
   z-index: 4;
   color: var(--glass-ink);
   text-shadow: var(--glass-halo);
-  font-size: var(--text-sm);
+  font-size: calc(var(--text-sm) * var(--pg-showcase-scale, 1));
   font-weight: 600;
 }
 

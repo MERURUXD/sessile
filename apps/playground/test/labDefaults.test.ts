@@ -13,6 +13,8 @@ import {
   createCoverWallNodes,
   createExtraDropletInput,
   createInitialDragMergeNodes,
+  resolveDragMergeScale,
+  resolveOpticsScale,
 } from '../src/labDefaults.ts'
 
 test('createInitialDragMergeNodes keeps all primitives inside compact and desktop stages', () => {
@@ -29,6 +31,39 @@ test('createInitialDragMergeNodes keeps all primitives inside compact and deskto
       assert.ok(node.center.y - node.size.height * 0.5 >= 0)
       assert.ok(node.center.y + node.size.height * 0.5 <= stage.height)
     }
+  }
+})
+
+test('showcase scale stays 1 up to laptop stages and grows with large stages up to a cap', () => {
+  assert.equal(resolveDragMergeScale({ width: 390, height: 520 }), 1)
+  assert.equal(resolveDragMergeScale({ width: 1280, height: 720 }), 1)
+  assert.ok(Math.abs(resolveDragMergeScale({ width: 2555, height: 1293 }) - 1293 / 760) < 1e-9)
+  assert.equal(resolveDragMergeScale({ width: 5120, height: 2880 }), 1.8)
+  assert.equal(resolveDragMergeScale({ width: 0, height: 0 }), 1)
+  assert.equal(resolveOpticsScale({ width: 350, height: 300 }), 1)
+  assert.equal(resolveOpticsScale({ width: 1087, height: 1100 }), 1.8)
+})
+
+test('createInitialDragMergeNodes scales shapes on large stages and keeps them inside', () => {
+  const base = createInitialDragMergeNodes({ width: 1280, height: 720 })
+  for (const stage of [
+    { width: 2555, height: 1293 },
+    { width: 3840, height: 2160 },
+    { width: 3840, height: 800 },
+  ]) {
+    const scale = resolveDragMergeScale(stage)
+    const nodes = createInitialDragMergeNodes(stage)
+    nodes.forEach((node, idx) => {
+      const ref = base[idx]
+      assert.ok(ref)
+      assert.ok(Math.abs(node.size.width - ref.size.width * scale) < 1e-9)
+      assert.ok(Math.abs(node.radius - ref.radius * scale) < 1e-9)
+      assert.ok(node.center.y - node.size.height * 0.5 >= 0)
+      assert.ok(node.center.y + node.size.height * 0.5 <= stage.height)
+    })
+    const drop = createExtraDropletInput(3, stage, scale)
+    assert.ok(drop.size.width > 74)
+    assert.ok(drop.center.y + drop.size.height * 0.5 <= stage.height)
   }
 })
 
