@@ -87,6 +87,9 @@ export interface PlaygroundMessages {
     sheetTabsAria: string
     sheetMaterial: string
     sheetScene: string
+    projectLinksAria: string
+    githubLink: string
+    npmLink: string
   }
   tabs: Record<LabId, { title: string; description: string }>
   chart: {
@@ -289,6 +292,9 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       sheetTabsAria: 'Inspector mode',
       sheetMaterial: 'Material',
       sheetScene: 'Scene',
+      projectLinksAria: 'Project links',
+      githubLink: 'Source on GitHub',
+      npmLink: '@sessile/core on npm',
     },
     tabs: {
       'drag-merge': {
@@ -563,6 +569,9 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       sheetTabsAria: '调参模式',
       sheetMaterial: '玻璃材质',
       sheetScene: '场景交互',
+      projectLinksAria: '项目链接',
+      githubLink: 'GitHub 上的源码',
+      npmLink: 'npm 上的 @sessile/core',
     },
     tabs: {
       'drag-merge': {

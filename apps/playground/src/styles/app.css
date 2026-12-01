@@ -82,6 +82,42 @@
   background: var(--ink-faint);
 }
 
+.hud-links-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.hud-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -3px -6px -3px -4px;
+}
+
+.hud-link {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.hud-link:hover {
+  color: var(--ink);
+  background: var(--surface-recessed);
+}
+
+.hud-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .hud-env {
   position: fixed;
   top: 18px;
@@ -1080,15 +1116,16 @@
   color: var(--glass-ink);
   text-shadow: var(--glass-halo);
   pointer-events: none;
-  font-size: var(--text-base);
+  /* Labels track the showcase scale so text keeps its proportion to the glass it sits on. */
+  font-size: calc(var(--text-base) * var(--pg-showcase-scale, 1));
   font-weight: 650;
   line-height: 1.15;
-  padding: 6px;
+  padding: calc(6px * var(--pg-showcase-scale, 1));
 }
 
 .pg-blob-sub {
-  margin-top: 2px;
-  font-size: var(--text-sm);
+  margin-top: calc(2px * var(--pg-showcase-scale, 1));
+  font-size: calc(var(--text-sm) * var(--pg-showcase-scale, 1));
   font-weight: 500;
   color: var(--glass-ink-soft);
 }
@@ -1225,7 +1262,7 @@
   z-index: 4;
   color: var(--glass-ink);
   text-shadow: var(--glass-halo);
-  font-size: var(--text-sm);
+  font-size: calc(var(--text-sm) * var(--pg-showcase-scale, 1));
   font-weight: 600;
 }
 
@@ -1379,6 +1416,7 @@
     order: 1;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
     padding: 8px 12px;
@@ -1398,6 +1436,18 @@
 
   .hud-wordmark {
     font-size: 20px;
+  }
+
+  .hud-identity {
+    gap: 8px;
+  }
+
+  .hud-links-sep {
+    display: none;
+  }
+
+  .hud-links {
+    margin: 0;
   }
 
   .hud-identity .hud-hairline,
@@ -1526,6 +1576,7 @@
 @media (prefers-reduced-motion: reduce) {
   .hud-seg-btn,
   .hud-util-btn,
+  .hud-link,
   .hud-tab,
   .hud-swatch,
   .hud-tune-btn,

@@ -88,7 +88,34 @@ export const INITIAL_DRAG_NODE_META: Readonly<Record<string, DragNodeMeta>> = {
   'pill-c': { id: 'pill-c', label: 'Capsule C', sublabel: 'Drag me' },
 }
 
-export function createInitialDragMergeNodes(stageSize: Size): DragMergeNodeInput[] {
+/**
+ * The drag-merge and optics showcases were drawn for a laptop-sized stage. Fixed pixel shapes
+ * shrink to a speck in the middle of a large monitor, so they grow with the stage's limiting
+ * axis. Never below 1 so laptops and phones keep the original sizes, and capped so a very large
+ * window does not push the cluster under the floating HUD plates.
+ */
+const SHOWCASE_MAX_SCALE = 1.8
+const DRAG_MERGE_REFERENCE_STAGE: Size = { width: 1280, height: 760 }
+const OPTICS_REFERENCE_PANE: Size = { width: 460, height: 600 }
+
+export function resolveShowcaseScale(stageSize: Size, reference: Size): number {
+  const ratio = Math.min(stageSize.width / reference.width, stageSize.height / reference.height)
+  if (!Number.isFinite(ratio)) return 1
+  return Math.min(SHOWCASE_MAX_SCALE, Math.max(1, ratio))
+}
+
+export function resolveDragMergeScale(stageSize: Size): number {
+  return resolveShowcaseScale(stageSize, DRAG_MERGE_REFERENCE_STAGE)
+}
+
+export function resolveOpticsScale(paneSize: Size): number {
+  return resolveShowcaseScale(paneSize, OPTICS_REFERENCE_PANE)
+}
+
+export function createInitialDragMergeNodes(
+  stageSize: Size,
+  scale = resolveDragMergeScale(stageSize),
+): DragMergeNodeInput[] {
   const w = Math.max(300, stageSize.width)
   const h = Math.max(320, stageSize.height)
   const compact = w < 460
@@ -125,44 +152,49 @@ export function createInitialDragMergeNodes(stageSize: Size): DragMergeNodeInput
     ]
   }
 
+  const s = scale
   return [
     {
       id: 'anchor',
-      center: { x: cx, y: cy - 72 },
-      size: { width: 164, height: 58 },
-      radius: 29,
+      center: { x: cx, y: cy - 72 * s },
+      size: { width: 164 * s, height: 58 * s },
+      radius: 29 * s,
       pinned: true,
     },
     {
       id: 'orb-a',
-      center: { x: Math.max(66, cx - 120), y: cy + 16 },
-      size: { width: 90, height: 90 },
-      radius: 45,
+      center: { x: Math.max(66 * s, cx - 120 * s), y: cy + 16 * s },
+      size: { width: 90 * s, height: 90 * s },
+      radius: 45 * s,
     },
     {
       id: 'orb-b',
-      center: { x: Math.min(w - 66, cx + 120), y: cy + 12 },
-      size: { width: 102, height: 82 },
-      radius: 26,
+      center: { x: Math.min(w - 66 * s, cx + 120 * s), y: cy + 12 * s },
+      size: { width: 102 * s, height: 82 * s },
+      radius: 26 * s,
     },
     {
       id: 'pill-c',
-      center: { x: cx, y: Math.min(h - 52, cy + 102) },
-      size: { width: 136, height: 54 },
-      radius: 27,
+      center: { x: cx, y: Math.min(h - 52 * s, cy + 102 * s) },
+      size: { width: 136 * s, height: 54 * s },
+      radius: 27 * s,
     },
   ]
 }
 
-export function createExtraDropletInput(index: number, stageSize: Size): DragMergeNodeInput {
+export function createExtraDropletInput(
+  index: number,
+  stageSize: Size,
+  scale = resolveDragMergeScale(stageSize),
+): DragMergeNodeInput {
   const w = Math.max(300, stageSize.width)
   const h = Math.max(320, stageSize.height)
   const angle = ((index * 137.5) * Math.PI) / 180
-  const rx = Math.min(130, w * 0.28) * Math.cos(angle)
-  const ry = Math.min(95, h * 0.24) * Math.sin(angle)
+  const rx = Math.min(130 * scale, w * 0.28) * Math.cos(angle)
+  const ry = Math.min(95 * scale, h * 0.24) * Math.sin(angle)
   const isCapsule = index % 2 === 1
-  const width = isCapsule ? 104 : 74
-  const height = isCapsule ? 52 : 74
+  const width = (isCapsule ? 104 : 74) * scale
+  const height = (isCapsule ? 52 : 74) * scale
 
   return {
     id: `drop-${index}`,
@@ -357,11 +389,12 @@ export function buildOpticsLabPrimitives(
   const w = Math.max(240, stageSize.width)
   const h = Math.max(240, stageSize.height)
   const compact = w < 440
+  const s = resolveOpticsScale(stageSize)
 
-  const mainW = compact ? 136 : 184
-  const mainH = compact ? 76 : 94
-  const orbW = compact ? 76 : 96
-  const orbH = compact ? 76 : 96
+  const mainW = (compact ? 136 : 184) * s
+  const mainH = (compact ? 76 : 94) * s
+  const orbW = (compact ? 76 : 96) * s
+  const orbH = (compact ? 76 : 96) * s
 
   const halfSpan = (mainW + orbW) * 0.5 + gapPx
   const centerX = w * 0.5
@@ -372,7 +405,7 @@ export function buildOpticsLabPrimitives(
       id: 'optics-primary',
       center: { x: centerX - halfSpan * 0.5 + (orbW - mainW) * 0.25, y: centerY },
       size: { width: mainW, height: mainH },
-      radius: 32,
+      radius: 32 * s,
     },
     {
       id: 'optics-satellite',

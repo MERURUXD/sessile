@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
+  type CSSProperties,
   type RefObject,
 } from 'react'
 import {
@@ -39,6 +40,7 @@ import { getMessages, type Locale, type PlaygroundMessages } from '../i18n.ts'
 import {
   DEFAULT_OPTICS_LAB_CONFIG,
   buildOpticsLabPrimitives,
+  resolveOpticsScale,
   updateWireframeDom,
   type GlobalGlassMaterial,
   type OpticsLabConfig,
@@ -443,6 +445,10 @@ export function OpticsCompareStage({
 
   const [splitSize, setSplitSize] = useState<Size>(DEFAULT_SPLIT_STAGE)
   const splitLeftRef = useRef<HTMLDivElement | null>(null)
+  const paneStageStyle = useMemo(
+    () => ({ '--pg-showcase-scale': resolveOpticsScale(splitSize) }) as CSSProperties,
+    [splitSize],
+  )
   const primarySurfaceRef = useRef<GlassSurfaceController | null>(null)
   const secondarySurfaceRef = useRef<GlassSurfaceController | null>(null)
   const primaryWirePathRef = useRef<SVGPathElement | null>(null)
@@ -659,7 +665,7 @@ export function OpticsCompareStage({
           <h3 className="pg-split-title">{op.splitLeftTitle}</h3>
           <p className="pg-split-caption">{op.splitLeftCaption}</p>
         </header>
-        <div className="pg-split-pane-stage" ref={splitLeftRef}>
+        <div className="pg-split-pane-stage" ref={splitLeftRef} style={paneStageStyle}>
           <TestChart messages={t.chart} compact />
           <GlassField
             className="pg-glass-stage"
@@ -694,7 +700,7 @@ export function OpticsCompareStage({
           <h3 className="pg-split-title">{op.splitRightTitle}</h3>
           <p className="pg-split-caption">{op.splitRightCaption}</p>
         </header>
-        <div className="pg-split-pane-stage">
+        <div className="pg-split-pane-stage" style={paneStageStyle}>
           <TestChart messages={t.chart} compact />
           <GlassField
             className="pg-glass-stage"
