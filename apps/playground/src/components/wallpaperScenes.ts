@@ -166,6 +166,19 @@ void main() {
 // and interactive 3D orbital camera drag/zoom via uCamera.
 const BLACKHOLE = `${PRELUDE}
 const float PI = 3.14159265359;
+// 3*sqrt(3)/2 in Schwarzschild radii: inward rays with a smaller impact parameter fall in.
+const float B_CRIT = 2.5980762;
+// Rigid spin of the disk texture; differential rotation is the sheared remainder around it.
+const float DISK_OMEGA0 = 1.0;
+// Shear layers live SHEAR_PERIOD of scene time centred on SHEAR_AGE: old enough for the
+// differential rotation to draw the noise into arcs, young enough to stay a few radians of
+// winding per disk unit.
+const float SHEAR_PERIOD = 8.0;
+const float SHEAR_AGE = 6.0;
+// Mean of pow(0.5 + 0.5 sin(x), 1.55) over a period, the value an unresolved ribbon fades to.
+const float RIBBON_MEAN = 0.4186;
+// Mean starfield radiance, used for rays still orbiting when the step budget runs out.
+const vec3 SKY_MEAN = vec3(0.0066, 0.0071, 0.0112);
 
 uint bhPcg(uint v) {
   uint s = v * 747796405u + 2891336453u;
@@ -242,25 +255,79 @@ vec3 linearToSrgbExact(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 
-vec4 evaluateDisk(vec3 p, float gShift, float rOuter, float t) {
-  float r = length(p);
-  float az = atan(p.z, p.x);
+// Detail the pixel grid cannot resolve fades to its mean instead of aliasing into moire.
+// Value noise has little energy above one cycle per lattice cell, so it is safe below ~0.3
+// cells per pixel and pure aliasing past ~0.7.
+float lodKeep(float cellsPerPx) {
+  return 1.0 - smoothstep(0.3, 0.7, cellsPerPx);
+}
 
+// Average of exp(-|x - x0| / len) over a box footprint of width w centred on x (exact).
+float boxExpPeak(float x, float x0, float len, float w) {
+  float hw = 0.5 * max(w, 1e-4);
+  vec2 y = vec2(x - hw, x + hw) - x0;
+  vec2 f = sign(y) * (1.0 - exp(-abs(y) / len));
+  return len * (f.y - f.x) / (2.0 * hw);
+}
+
+// One advection layer of the disk texture: (fbm, ribbon, flare). tau is the layer's local
+// shear time and fp the footprint in disk units per pixel.
+vec3 diskPattern(float r, float az, float t, float tau, float fp) {
   float omega = 2.15 / pow(max(r / 3.0, 0.55), 1.38);
-  float phi = az - t * omega;
-  float spiralA = phi + 2.35 * log(max(r, 1.0));
-  float spiralB = phi * 2.0 - t * 0.45 + 3.8 * log(max(r, 1.0));
+  // The rigid part follows the global clock; only the differential remainder shears.
+  float phi = az - t * DISK_OMEGA0 - tau * (omega - DISK_OMEGA0);
+  float lr = log(max(r, 1.0));
+  float spiralA = phi + 2.35 * lr;
+  float spiralB = phi * 2.0 - t * 0.45 + 3.8 * lr;
   vec2 csA = vec2(cos(spiralA), sin(spiralA));
   vec2 csB = vec2(cos(spiralB), sin(spiralB));
 
-  float n1 = vnoise(vec2(r * 1.45, dot(csA, vec2(2.8, 1.9))) + csA * 0.85);
-  float n2 = vnoise(vec2(r * 3.40 - t * 0.35, dot(csB, vec2(4.2, -3.1))) + csB * 1.1);
-  float n3 = vnoise(vec2(r * 6.80, dot(csA, vec2(-6.5, 5.2))) + csB * 0.6);
+  // Spatial rates (radians per disk unit) of both spirals including this layer's shear,
+  // with d(omega)/dr = -1.38 omega / r. They bound how fast each noise argument moves.
+  float shear = tau * 1.38 * omega;
+  float gA = length(vec2(1.0, 2.35 + shear)) / r;
+  float gB = length(vec2(2.0, 3.8 + 2.0 * shear)) / r;
+  float s1 = length(vec2(1.45, 3.38 * gA)) + 0.85 * gA;
+  float s2 = length(vec2(3.40, 5.22 * gB)) + 1.10 * gB;
+  float s3 = length(vec2(6.80, 8.32 * gA)) + 0.60 * gB;
+  float k1 = lodKeep(s1 * fp);
+  float k2 = lodKeep(s2 * fp);
+  float k3 = lodKeep(s3 * fp);
+
+  float n1 = mix(0.5, vnoise(vec2(r * 1.45, dot(csA, vec2(2.8, 1.9))) + csA * 0.85), k1);
+  float n2 = mix(0.5, vnoise(vec2(r * 3.40 - t * 0.35, dot(csB, vec2(4.2, -3.1))) + csB * 1.1), k2);
+  float n3 = mix(0.5, vnoise(vec2(r * 6.80, dot(csA, vec2(-6.5, 5.2))) + csB * 0.6), k3);
   float fbmVal = 0.52 * n1 + 0.32 * n2 + 0.16 * n3;
 
+  // The fbm warp dominates the ribbon's phase rate; only octaves still present count.
+  float ribbonRate = 7.5 + 2.4 * gA + 7.2 * (0.52 * k1 * s1 + 0.32 * k2 * s2 + 0.16 * k3 * s3);
+  float ribbonKeep = 1.0 - smoothstep(0.2, 0.45, ribbonRate * fp / (2.0 * PI));
   float ribbon = 0.5 + 0.5 * sin(r * 7.5 + 7.2 * fbmVal + 2.4 * csA.x - t * 1.2);
-  ribbon = pow(clamp(ribbon, 0.0, 1.0), 1.55);
-  float flare = smoothstep(0.62, 0.94, n1 * 0.55 + n2 * 0.45) * (0.65 + 0.35 * sin(spiralB));
+  ribbon = mix(RIBBON_MEAN, pow(clamp(ribbon, 0.0, 1.0), 1.55), ribbonKeep);
+  float flicker = mix(0.0, 0.35 * sin(spiralB), lodKeep(gB * fp / (2.0 * PI) * 2.0));
+  float flare = smoothstep(0.62, 0.94, n1 * 0.55 + n2 * 0.45) * (0.65 + flicker);
+  return vec3(fbmVal, ribbon, flare);
+}
+
+vec4 evaluateDisk(vec3 p, float gShift, float rOuter, float t, float fp) {
+  float r = length(p);
+  float az = atan(p.z, p.x);
+
+  // Differential rotation winds a pattern tighter without bound, so after a few minutes it is
+  // finer than a pixel everywhere. Two copies half a period apart are each reset while their
+  // weight is zero and blended with variance preserved, which keeps the shear bounded.
+  float cycle = t / SHEAR_PERIOD;
+  float phaseA = fract(cycle);
+  float phaseB = fract(cycle + 0.5);
+  float wA = 1.0 - abs(2.0 * phaseA - 1.0);
+  float wB = 1.0 - wA;
+  vec3 layerA = diskPattern(r, az, t, SHEAR_AGE + (phaseA - 0.5) * SHEAR_PERIOD, fp);
+  vec3 layerB = diskPattern(r, az, t, SHEAR_AGE + (phaseB - 0.5) * SHEAR_PERIOD, fp);
+  vec3 mean = vec3(0.5, RIBBON_MEAN, 0.0);
+  vec3 pattern = mean + (wA * (layerA - mean) + wB * (layerB - mean)) * inversesqrt(wA * wA + wB * wB);
+  float fbmVal = pattern.x;
+  float ribbon = clamp(pattern.y, 0.0, 1.0);
+  float flare = max(pattern.z, 0.0);
 
   float density = mix(0.14, 1.65, ribbon * (0.45 + 0.85 * fbmVal)) + flare * 1.15;
   float radialEnv = smoothstep(2.82, 3.35, r) * (1.0 - smoothstep(rOuter * 0.55, rOuter, r));
@@ -274,28 +341,39 @@ vec4 evaluateDisk(vec3 p, float gShift, float rOuter, float t) {
   return vec4(emitCol, opticalDepth);
 }
 
-vec3 lensedStarfield(vec3 dir) {
+// fp is the angular footprint of a pixel in radians. Stars narrower than a pixel are widened
+// to it with their energy kept, and layers whose cells shrink below a pixel fade to their mean.
+vec3 lensedStarfield(vec3 dir, float fp) {
   vec2 sph = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0)));
+  // Azimuth cells narrow toward the poles, so the footprint covers more of them there.
+  float stretch = 1.0 / max(cos(sph.y), 0.05);
   vec3 stars = vec3(0.0);
   for (int layer = 0; layer < 2; layer++) {
     float scale = layer == 0 ? 105.0 : 195.0;
+    float sharp = layer == 0 ? 115.0 : 165.0;
+    float thresh = layer == 0 ? 0.948 : 0.968;
     vec2 q = sph * scale + float(layer) * 37.0;
     vec2 id = floor(q);
     vec2 f = fract(q);
     vec2 h = bhHash22(id + float(layer) * 91.0);
     float h3 = bhHash12(id * 1.7 + float(layer) * 53.0);
-    float thresh = layer == 0 ? 0.948 : 0.968;
     float mask = step(thresh, h3);
     vec2 d = f - mix(vec2(0.18), vec2(0.82), h);
-    float pt = exp(-dot(d, d) * (layer == 0 ? 115.0 : 165.0)) * mask;
+    float cells = fp * scale * stretch;
+    float sigma2 = 0.5 / sharp;
+    float blur2 = sigma2 + 0.25 * cells * cells;
+    float pt = exp(-dot(d, d) * 0.5 / blur2) * (sigma2 / blur2) * mask;
     vec3 starCol = planckBlackbody(mix(3400.0, 11500.0, h.x));
     float mag = mix(0.35, 2.4, pow(h.y, 2.1));
-    stars += starCol * pt * mag;
+    float keep = 1.0 - smoothstep(0.15, 0.35, cells);
+    // Mean brightness per unit area: hit rate * mean magnitude * Gaussian area.
+    float average = (1.0 - thresh) * 1.01 * PI / sharp;
+    stars += mix(vec3(average), starCol * pt * mag, keep);
   }
   float galLat = dir.y * 0.82 + dir.x * 0.45 - dir.z * 0.34;
   float band = exp(-galLat * galLat * 9.5);
-  float dust = vnoise(dir.xz * 4.2 + vec2(dir.y * 2.8, 1.2)) * 0.65
-    + vnoise(dir.xz * 9.0 - vec2(dir.y * 4.5, 3.1)) * 0.35;
+  float dust = mix(0.5, vnoise(dir.xz * 4.2 + vec2(dir.y * 2.8, 1.2)), lodKeep(fp * 5.0)) * 0.65
+    + mix(0.5, vnoise(dir.xz * 9.0 - vec2(dir.y * 4.5, 3.1)), lodKeep(fp * 10.0)) * 0.35;
   vec3 nebula = vec3(0.0025, 0.0035, 0.0068) + vec3(0.026, 0.020, 0.030) * band * dust * dust;
   return nebula + stars;
 }
@@ -324,7 +402,12 @@ void main() {
   side /= max(sine, 1e-8);
 
   float u0 = 1.0 / camR;
-  vec2 orbit = vec2(u0, -dot(rd, radial) * u0 * sqrt(1.0 - u0) / max(sine, 1e-8));
+  float du0 = -dot(rd, radial) * u0 * sqrt(1.0 - u0) / max(sine, 1e-8);
+  vec2 orbit = vec2(u0, du0);
+  // (du/dphi)^2 + u^2 - u^3 = 1/b^2 is conserved, so the impact parameter b is known before
+  // tracing and varies smoothly across the screen, unlike the traced escape/capture verdict.
+  float impact = inversesqrt(max(du0 * du0 + u0 * u0 * (1.0 - u0), 1e-12));
+  bool inward = du0 > 0.0;
   float crossing = mod(atan(-radial.y, side.y), PI);
   float phi = 0.0;
 
@@ -333,12 +416,10 @@ void main() {
   int hitCount = 0;
   bool escaped = false;
   vec3 escapeDir = vec3(0.0);
-  float minR = 100.0;
 
   for (int i = 0; i < 96; i++) {
     float dPhi = orbit.x > 0.24 ? 0.062 : 0.135;
     vec2 next = nullOrbitStep(orbit, dPhi);
-    minR = min(minR, 1.0 / max(orbit.x, 1e-4));
 
     if (phi + dPhi >= crossing) {
       float subStep = clamp(crossing - phi, 0.0, dPhi);
@@ -377,35 +458,50 @@ void main() {
     phi += dPhi;
   }
 
+  // Pixel footprints. Derivatives must be taken here, in uniform control flow; across an image
+  // seam they come out large, which only fades detail to its mean where nothing is resolvable.
+  float fp1 = max(length(dFdx(hit1.xy)), length(dFdy(hit1.xy)));
+  float fp2 = max(length(dFdx(hit2.xy)), length(dFdy(hit2.xy)));
+  float skyFp = max(length(dFdx(escapeDir)), length(dFdy(escapeDir)));
+  float impactPx = max(length(vec2(dFdx(impact), dFdy(impact))), 1e-6);
+  // Area coverage of the shadow edge: inward rays below the critical impact parameter fall in;
+  // outward rays cannot, since the camera is always outside the photon sphere.
+  float esc = inward ? clamp(0.5 + (impact - B_CRIT) / impactPx, 0.0, 1.0) : 1.0;
+  // Exact periapsis of an escaping ray (largest root of r^3 - b^2 r + b^2 = 0). It drives the
+  // photon ring, which is far thinner than a pixel and must be box-filtered, not point-sampled.
+  float bEsc = max(impact, B_CRIT);
+  float periapsis = inward ? 1.1547005 * bEsc * cos(acos(-B_CRIT / bEsc) / 3.0) : camR;
+  float periapsisPx = length(vec2(dFdx(periapsis), dFdy(periapsis)));
+
   vec3 accum = vec3(0.0);
   float transmittance = 1.0;
   if (hit1.w > 0.5) {
-    vec4 s1 = evaluateDisk(vec3(hit1.x, 0.0, hit1.y), hit1.z, rOuter, t);
+    vec4 s1 = evaluateDisk(vec3(hit1.x, 0.0, hit1.y), hit1.z, rOuter, t, fp1);
     accum += s1.rgb;
     transmittance *= (1.0 - s1.a);
   }
   if (hit2.w > 0.5 && transmittance > 0.02) {
-    vec4 s2 = evaluateDisk(vec3(hit2.x, 0.0, hit2.y), hit2.z, rOuter, t);
+    vec4 s2 = evaluateDisk(vec3(hit2.x, 0.0, hit2.y), hit2.z, rOuter, t, fp2);
     accum += transmittance * s2.rgb;
     transmittance *= (1.0 - s2.a);
   }
-  if (escaped && minR < 1.62) {
-    float pRing = exp(-abs(minR - 1.505) * 38.0);
-    accum += planckBlackbody(5800.0) * pRing * 0.65 * transmittance;
-  }
+  float ring = boxExpPeak(periapsis, 1.505, 1.0 / 38.0, periapsisPx) * esc;
+  accum += planckBlackbody(5800.0) * ring * 0.65 * transmittance;
 
-  vec3 sky = escaped ? lensedStarfield(escapeDir) : vec3(0.0);
-  vec3 dark = linearToSrgbExact(agxTonemap((accum + transmittance * sky) * 1.18));
+  // Rays just outside the shadow can orbit past the step budget; they get the sky's mean.
+  vec3 sky = escaped ? lensedStarfield(escapeDir, skyFp) : SKY_MEAN;
+  vec3 dark = linearToSrgbExact(agxTonemap((accum + transmittance * esc * sky) * 1.18));
 
   float diskLum = dot(accum, vec3(0.2126, 0.7152, 0.0722));
   vec3 plateGround = mix(vec3(0.95, 0.94, 0.91), vec3(0.88, 0.89, 0.91), clamp(length(uv) * 0.45, 0.0, 1.0));
-  vec3 light = mix(plateGround, vec3(0.045, 0.05, 0.065), escaped ? 0.0 : transmittance);
+  vec3 light = mix(plateGround, vec3(0.045, 0.05, 0.065), (1.0 - esc) * transmittance);
   vec3 coronaWarm = linearToSrgbExact(agxTonemap(accum * 1.32));
   float coronaMask = clamp(1.0 - exp(-diskLum * 1.55), 0.0, 1.0);
   light = mix(light, mix(vec3(0.26, 0.17, 0.11), coronaWarm, 0.78), coronaMask);
 
   emit(light, dark);
 }`
+
 
 // Prismatic silk caustics: flowing domain-warped optical ribbons crossed by crisp fluted
 // contour ribs and glowing caustic crests, engineered to give curved glass bevels rich
