@@ -99,6 +99,12 @@ export interface OpticalMaterial {
   lightElevation?: number
   /** Optional grazing blue-black rim shade strength in `[0, 1]` for `rimMode === 'physical'` (defaults to `0.32`). */
   rimShade?: number
+  /**
+   * Optional Abbe number (`V_d`) enabling physical Cauchy RGB dispersion (`n_F - n_C = (n_d - 1) / V_d`).
+   * Lower positive values disperse more strongly (e.g. `64` crown glass, `25` flint glass); `0` or `undefined`
+   * falls back to the linear pixel `dispersion` offset.
+   */
+  abbeNumber?: number
 }
 
 export const DEFAULT_OPTICAL_MATERIALS = {
