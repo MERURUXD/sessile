@@ -2,11 +2,11 @@
 
 All notable changes to the published `@sessile/*` packages (`@sessile/core`, `@sessile/dom`, `@sessile/presets`, `@sessile/react`) are documented in this file.
 
-## [Unreleased]
+## [0.5.2] - 2026-12-02
 
 ### Added
 
-- **Glass Shape Bounds and Absorbed Primitives (`@sessile/core`)**: Added `computeFieldShapeBounds`, a tight box around a field's zero isosurface that extends past the primitives' union only by the `smin` bulge that can actually reach a side (`(k - gap)^2 / 4k` for two primitives), and `findShapeDominantPrimitive`, which recognizes a primitive absorbed so deep inside another that `smin` never blends within the shape or a given edge band. An absorbed primitive now yields the outer rect's analytic contour.
+- **Glass Shape Bounds and Absorbed Primitives (`@sessile/core`)**: Added `computeFieldShapeBounds`, a tight box around a field's zero isosurface that extends past the primitives' union only by the `smin` bulge that can actually reach a side (`(k - gap)^2 / 4k` for two primitives, none once their boxes are `blendK` apart), and `findShapeDominantPrimitive`, which recognizes a primitive absorbed so deep inside another that `smin` never blends within the shape or a given edge band. An absorbed primitive now yields the outer rect's analytic contour.
 
 ### Fixed
 
