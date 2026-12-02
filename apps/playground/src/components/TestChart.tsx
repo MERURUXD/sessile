@@ -30,6 +30,120 @@ const SPECTRUM_MIN_NM = 400
 const SPECTRUM_MAX_NM = 700
 const PRISM_BANDS = [1, 2, 3, 4, 5] as const
 
+interface ColorPillSpec {
+  width: number
+  bg: string
+}
+
+const COLOR_PILL_ROWS: readonly {
+  id: string
+  reverse?: boolean
+  durationSec: number
+  pills: readonly ColorPillSpec[]
+}[] = [
+  {
+    id: 'r0',
+    durationSec: 26,
+    pills: [
+      { width: 148, bg: '#ff2d55' },
+      { width: 92, bg: '#ff9500' },
+      { width: 176, bg: '#00c7be' },
+      { width: 112, bg: '#007aff' },
+      { width: 136, bg: '#af52de' },
+      { width: 88, bg: '#34c759' },
+      { width: 164, bg: '#ffcc00' },
+      { width: 124, bg: '#ff3b30' },
+    ],
+  },
+  {
+    id: 'r1',
+    reverse: true,
+    durationSec: 32,
+    pills: [
+      { width: 120, bg: '#5856d6' },
+      { width: 172, bg: '#30b0c7' },
+      { width: 96, bg: '#ff2d55' },
+      { width: 144, bg: '#34c759' },
+      { width: 108, bg: '#ff9500' },
+      { width: 168, bg: '#007aff' },
+      { width: 104, bg: '#ffcc00' },
+      { width: 140, bg: '#af52de' },
+    ],
+  },
+  {
+    id: 'r2',
+    durationSec: 22,
+    pills: [
+      { width: 160, bg: '#ff3b30' },
+      { width: 100, bg: '#ffcc00' },
+      { width: 132, bg: '#007aff' },
+      { width: 180, bg: '#ff2d55' },
+      { width: 96, bg: '#34c759' },
+      { width: 148, bg: '#af52de' },
+      { width: 116, bg: '#00c7be' },
+      { width: 128, bg: '#ff9500' },
+    ],
+  },
+  {
+    id: 'r3',
+    reverse: true,
+    durationSec: 29,
+    pills: [
+      { width: 108, bg: '#00c7be' },
+      { width: 156, bg: '#ff9500' },
+      { width: 136, bg: '#5856d6' },
+      { width: 92, bg: '#34c759' },
+      { width: 172, bg: '#ff2d55' },
+      { width: 124, bg: '#ffcc00' },
+      { width: 152, bg: '#007aff' },
+      { width: 104, bg: '#ff3b30' },
+    ],
+  },
+  {
+    id: 'r4',
+    durationSec: 24,
+    pills: [
+      { width: 140, bg: '#af52de' },
+      { width: 116, bg: '#34c759' },
+      { width: 168, bg: '#ff3b30' },
+      { width: 100, bg: '#30b0c7' },
+      { width: 152, bg: '#ffcc00' },
+      { width: 128, bg: '#007aff' },
+      { width: 96, bg: '#ff2d55' },
+      { width: 164, bg: '#ff9500' },
+    ],
+  },
+  {
+    id: 'r5',
+    reverse: true,
+    durationSec: 34,
+    pills: [
+      { width: 164, bg: '#007aff' },
+      { width: 96, bg: '#ff2d55' },
+      { width: 144, bg: '#ffcc00' },
+      { width: 120, bg: '#00c7be' },
+      { width: 176, bg: '#5856d6' },
+      { width: 108, bg: '#ff3b30' },
+      { width: 132, bg: '#34c759' },
+      { width: 148, bg: '#ff9500' },
+    ],
+  },
+  {
+    id: 'r6',
+    durationSec: 27,
+    pills: [
+      { width: 112, bg: '#34c759' },
+      { width: 168, bg: '#af52de' },
+      { width: 104, bg: '#ff9500' },
+      { width: 156, bg: '#007aff' },
+      { width: 128, bg: '#ff2d55' },
+      { width: 144, bg: '#00c7be' },
+      { width: 92, bg: '#ffcc00' },
+      { width: 160, bg: '#ff3b30' },
+    ],
+  },
+] as const
+
 export interface TestChartProps {
   messages: PlaygroundMessages['chart']
   /** Split comparison panes hide oversized specimen text to keep small panes legible. */
@@ -118,6 +232,44 @@ export function TestChart({ messages, compact = false }: TestChartProps): ReactE
             </footer>
           ) : null}
         </>
+      ) : kind === 'grid' ? (
+        <div className="inspect-grid" aria-hidden="true">
+          <div className="inspect-grid-lines" />
+          <div className="inspect-grid-crosshair" />
+        </div>
+      ) : kind === 'split' ? (
+        <div className="inspect-split" aria-hidden="true">
+          <div className="inspect-split-half inspect-split-white">
+            {!compact ? <span className="inspect-split-tag">#FFFFFF</span> : null}
+          </div>
+          <div className="inspect-split-half inspect-split-black">
+            {!compact ? <span className="inspect-split-tag">#000000</span> : null}
+          </div>
+          <div className="inspect-split-rule" />
+        </div>
+      ) : kind === 'pills' ? (
+        <div className="inspect-pills" aria-hidden="true">
+          {COLOR_PILL_ROWS.map((row) => (
+            <div key={row.id} className="inspect-pills-row">
+              <div
+                className={`inspect-pills-track chart-anim${row.reverse ? ' is-reverse' : ''}`}
+                style={{ animationDuration: `${row.durationSec}s` }}
+              >
+                {[0, 1].map((dup) => (
+                  <div key={dup} className="inspect-pills-group" aria-hidden={dup === 1 || undefined}>
+                    {row.pills.map((pill, idx) => (
+                      <span
+                        key={idx}
+                        className="inspect-pill"
+                        style={{ width: `${pill.width}px`, background: pill.bg }}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         <Wallpaper scene={kind} theme={theme} reducedMotion={reducedMotion} />
       )}

@@ -46,6 +46,6 @@ test('every scene ships a GLSL ES 3.0 shader driven by the renderer uniforms', (
   }
 })
 
-test('the backdrop picker offers every scene plus the DOM test chart', () => {
-  assert.deepEqual(BACKDROP_KINDS, [...WALLPAPER_SCENES, 'chart'])
+test('the backdrop picker offers every scene plus the DOM inspection backdrops', () => {
+  assert.deepEqual(BACKDROP_KINDS, [...WALLPAPER_SCENES, 'chart', 'grid', 'split', 'pills'])
 })

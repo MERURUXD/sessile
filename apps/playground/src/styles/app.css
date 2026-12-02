@@ -325,6 +325,20 @@
 .hud-swatch[data-scene='mesh'] .hud-swatch-fill {
   background: linear-gradient(135deg, #c2e3da, #f5cdc5);
 }
+.hud-swatch[data-scene='grid'] .hud-swatch-fill {
+  background-color: var(--ground);
+  background-image:
+    linear-gradient(to right, var(--ink-soft) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ink-soft) 1px, transparent 1px);
+  background-size: 5px 5px;
+  background-position: center;
+}
+.hud-swatch[data-scene='split'] .hud-swatch-fill {
+  background: linear-gradient(90deg, #ffffff 50%, #000000 50%);
+}
+.hud-swatch[data-scene='pills'] .hud-swatch-fill {
+  background: linear-gradient(135deg, #ff2d55 0%, #ffcc00 33%, #00c7be 66%, #007aff 100%);
+}
 
 .hud-swatch-label {
   font-size: var(--text-sm);
@@ -1057,6 +1071,159 @@
   animation: none;
 }
 
+/* ---------- Optical Inspection Backdrops: Grid, Split B/W, Color Pills ---------- */
+
+.inspect-grid {
+  position: absolute;
+  inset: 0;
+  background: #f7f8fa;
+  pointer-events: none;
+}
+
+[data-theme='dark'] .inspect-grid {
+  background: #0a0c10;
+}
+
+.inspect-grid-lines {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.24) 1px, transparent 1px),
+    linear-gradient(to right, rgba(15, 23, 42, 0.095) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.095) 1px, transparent 1px);
+  background-size:
+    64px 64px,
+    64px 64px,
+    16px 16px,
+    16px 16px;
+  background-position: center;
+}
+
+[data-theme='dark'] .inspect-grid-lines {
+  background-image:
+    linear-gradient(to right, rgba(226, 232, 240, 0.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 232, 240, 0.24) 1px, transparent 1px),
+    linear-gradient(to right, rgba(226, 232, 240, 0.095) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 232, 240, 0.095) 1px, transparent 1px);
+}
+
+.inspect-grid-crosshair {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(224, 60, 31, 0.45) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(224, 60, 31, 0.45) 50%, transparent calc(50% + 0.5px));
+}
+
+.inspect-split {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  pointer-events: none;
+}
+
+.inspect-split-half {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 20px 24px;
+}
+
+.inspect-split-white {
+  background: #ffffff;
+  color: rgba(0, 0, 0, 0.42);
+  justify-content: flex-start;
+}
+
+.inspect-split-black {
+  background: #000000;
+  color: rgba(255, 255, 255, 0.48);
+  justify-content: flex-end;
+}
+
+.inspect-split-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.inspect-split-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.22) 50%, rgba(255, 255, 255, 0.28) 50%);
+}
+
+.inspect-pills {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 18px;
+  padding: 24px 0;
+  background: #f2f4f8;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+[data-theme='dark'] .inspect-pills {
+  background: #0b0d13;
+}
+
+.inspect-pills-row {
+  width: 100%;
+  overflow: hidden;
+}
+
+.inspect-pills-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: inspect-pills-scroll 28s linear infinite;
+}
+
+.inspect-pills-track.is-reverse {
+  animation-direction: reverse;
+}
+
+.inspect-pills-group {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-right: 20px;
+}
+
+.inspect-pill {
+  display: block;
+  height: 44px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.chart[data-compact='true'] .inspect-pills {
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.chart[data-compact='true'] .inspect-pill {
+  height: 30px;
+}
+
+@keyframes inspect-pills-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
 /* ---------- Lab: drag and merge ---------- */
 
 .pg-blob-label {
@@ -1472,6 +1639,16 @@
 
   .hud-swatches-wrap {
     justify-content: space-between;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .hud-swatches {
+    gap: 2px;
+  }
+
+  .hud-swatch-label {
+    min-width: 0;
   }
 
   .hud-tune-btn {

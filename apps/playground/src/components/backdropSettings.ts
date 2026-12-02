@@ -2,10 +2,16 @@ import { createContext } from 'react'
 import type { ThemeMode } from '@sessile/core'
 import { WALLPAPER_SCENES, type WallpaperScene } from './wallpaperScenes.ts'
 
-/** A live wallpaper scene, or the selectable DOM test chart. */
-export type BackdropKind = WallpaperScene | 'chart'
+/** A live wallpaper scene, or a selectable DOM optical inspection backdrop. */
+export type BackdropKind = WallpaperScene | 'chart' | 'grid' | 'split' | 'pills'
 
-export const BACKDROP_KINDS: readonly BackdropKind[] = [...WALLPAPER_SCENES, 'chart']
+export const BACKDROP_KINDS: readonly BackdropKind[] = [
+  ...WALLPAPER_SCENES,
+  'chart',
+  'grid',
+  'split',
+  'pills',
+]
 
 export interface BackdropSettings {
   kind: BackdropKind
