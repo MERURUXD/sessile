@@ -799,6 +799,11 @@ test('overlayRenderer: physical 3D rim mode uploads light/bevel uniforms and sha
   assert.ok(OVERLAY_FRAGMENT_SHADER.includes('if (code > 3.5)'))
   assert.ok(OVERLAY_FRAGMENT_SHADER.includes('uniform vec4 uPhysicalOptics;'))
   assert.ok(OVERLAY_FRAGMENT_SHADER.includes('uniform vec4 uRimBounceColor;'))
+  assert.ok(
+    OVERLAY_FRAGMENT_SHADER.includes('uPhysicalParams.y * (highlight + bezelShine)') &&
+      OVERLAY_FRAGMENT_SHADER.includes('uPhysicalParams.y * causticProfile'),
+    'bezelShine and causticA must scale with uPhysicalParams.y so rimOpacity=0 silences all bright rim components',
+  )
   resetUniformCalls(mock.uniformCalls)
   renderer.render(
     makeFrame([prim], {

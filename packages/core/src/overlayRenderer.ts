@@ -314,8 +314,8 @@ void main() {
     float bezelShine = shineBand * (0.18 + 0.82 * diagLobe * diagLobe) * uPhysicalOptics.z;
     float causticProfile = smoothstep(0.0, 0.25, t) * smoothstep(0.92, 0.18, t);
     float causticDir = max(max(-facing, 0.0), clamp(normal.y, 0.0, 1.0) * 0.65);
-    float causticA = causticProfile * causticDir * uPhysicalOptics.y * glassMask * uOpacity;
-    float frontA = (uPhysicalParams.y * highlight + uRimParams.x * frontRim + bezelShine) * glassMask * uOpacity;
+    float causticA = uPhysicalParams.y * causticProfile * causticDir * uPhysicalOptics.y * glassMask * uOpacity;
+    float frontA = (uPhysicalParams.y * (highlight + bezelShine) + uRimParams.x * frontRim) * glassMask * uOpacity;
     float bounceA = (uPhysicalParams.y * uPhysicalOptics.x * bounce + uRimParams.x * backRim) * glassMask * uOpacity;
     vec3 bounceColor = mix(vec3(1.0), uRimBounceColor.rgb, clamp(uRimBounceColor.a, 0.0, 1.0));
     float litSum = frontA + bounceA + causticA;
