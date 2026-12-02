@@ -215,6 +215,54 @@ test('the legibility stage compresses the backdrop before displacement', () => {
   )
 })
 
+test('rim reflection routes through legible with identity saturation under both text polarities', () => {
+  const doc = new MockDocument()
+  const filter = createRefractFilterController({
+    id: 'legible-rim-reflection',
+    document: doc as unknown as Document,
+    rimReflection: 0.7,
+  })
+  filter.mount(doc.body as unknown as Element)
+  const el = filter.svgElement!.childNodes[0]!.childNodes[0]! as unknown as MockElement
+
+  filter.updateFrame({
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field: SINGLE,
+    blurSigma: 2,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+    rimReflection: 0.7,
+  })
+  const rimBlur = (): MockElement => el.childNodes.find((n) => n.attributes.get('result') === 'rimBlur')!
+  const rimVivid = (): MockElement => el.childNodes.find((n) => n.attributes.get('result') === 'rimVivid')!
+  assert.equal(rimBlur().attributes.get('in'), 'SourceGraphic')
+  assert.equal(rimVivid().attributes.get('values'), '2.1')
+
+  // Light text (compresses bright pixels) and dark text (lifts dark pixels) both route rim reflection through legible.
+  const params = createLegibilityParams()
+  for (const foreground of [
+    [1, 1, 1] as const,
+    [0.05, 0.05, 0.05] as const,
+  ]) {
+    resolveLegibilityParams(
+      resolveLegibilityGoal({ foreground, tier: 'regular' }),
+      { luma: foreground[0] > 0.5 ? 1 : 0, chroma: 0, detail: 0 },
+      [0, 0, 0, 0],
+      params,
+    )
+    filter.updateLegibility(params)
+    assert.equal(rimBlur().attributes.get('in'), 'legible')
+    assert.equal(rimVivid().attributes.get('values'), '1')
+  }
+
+  // Detaching legibility restores direct SourceGraphic sampling and saturation boost.
+  filter.updateLegibility(null)
+  assert.equal(rimBlur().attributes.get('in'), 'SourceGraphic')
+  assert.equal(rimVivid().attributes.get('values'), '2.1')
+  filter.dispose()
+})
+
 for (const [name, field] of [
   ['N = 1 (nine-slice)', SINGLE],
   ['N = 2 (full map)', PAIR],

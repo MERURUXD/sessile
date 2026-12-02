@@ -108,6 +108,8 @@ interface LegibilityNodes {
 interface RimReflectionNodes {
   /** Attached in graph order right before `glassOnlyEl`. */
   chain: Element[]
+  blur: Element
+  sat: Element
   disp: Element
   mask: Element
   prevReachKey: string
@@ -504,10 +506,16 @@ export function createRefractFilterController(
   let legibilityNodes: LegibilityNodes | null = null
   let rimReflectionNodes: RimReflectionNodes | null = null
 
+  const syncRimReflectionSource = (): void => {
+    if (!rimReflectionNodes) return
+    const legible = displacementSource === 'legible'
+    rimReflectionNodes.blur.setAttribute('in', legible ? 'legible' : 'SourceGraphic')
+    rimReflectionNodes.sat.setAttribute('values', legible ? '1' : '2.1')
+  }
+
   const ensureRimReflectionNodes = (): RimReflectionNodes => {
     if (rimReflectionNodes) return rimReflectionNodes
     const blur = createSvgEl('feGaussianBlur')
-    blur.setAttribute('in', 'SourceGraphic')
     blur.setAttribute('stdDeviation', '5')
     blur.setAttribute('edgeMode', 'duplicate')
     blur.setAttribute('result', 'rimBlur')
@@ -515,10 +523,8 @@ export function createRefractFilterController(
     const sat = createSvgEl('feColorMatrix')
     sat.setAttribute('in', 'rimBlur')
     sat.setAttribute('type', 'saturate')
-    sat.setAttribute('values', '2.1')
     sat.setAttribute('result', 'rimVivid')
 
-    // Negative displacement scale samples outward along the bezel normal into the surrounding live DOM.
     const disp = createSvgEl('feDisplacementMap')
     disp.setAttribute('in', 'rimVivid')
     disp.setAttribute('in2', 'map')
@@ -527,11 +533,9 @@ export function createRefractFilterController(
     disp.setAttribute('scale', '0')
     disp.setAttribute('result', 'rimOutward')
 
-    // Extracts the analytical [128, 255] rim mask encoded in map.B into alpha [0, rimReflection].
     const mask = createSvgEl('feColorMatrix')
     mask.setAttribute('in', 'map')
     mask.setAttribute('type', 'matrix')
-    mask.setAttribute('values', '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0')
     mask.setAttribute('result', 'rimMask')
 
     const cut = createSvgEl('feComposite')
@@ -548,11 +552,14 @@ export function createRefractFilterController(
 
     rimReflectionNodes = {
       chain: [blur, sat, disp, mask, cut, over],
+      blur,
+      sat,
       disp,
       mask,
       prevReachKey: '',
       prevMaskKey: '',
     }
+    syncRimReflectionSource()
     return rimReflectionNodes
   }
 
@@ -786,6 +793,7 @@ export function createRefractFilterController(
   const setDisplacementSource = (source: typeof displacementSource): void => {
     displacementSource = source
     for (const node of sourceReaders) node.setAttribute('in', source)
+    syncRimReflectionSource()
   }
 
   /*
