@@ -241,6 +241,10 @@ export interface PlaygroundMessages {
     sectionTier: string
     sectionRender: string
     sectionForeground: string
+    sectionRimSource: string
+    rimSources: Record<'outside' | 'inside', string>
+    rimSourceHint: string
+    rimChipsCaption: string
     tiers: Record<'off' | 'clear' | 'regular' | 'legible', string>
     renderModes: Record<'refract' | 'frosted', string>
     foregrounds: Record<'auto' | 'light' | 'dark', string>
@@ -484,6 +488,11 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       sectionTier: 'Legibility tier',
       sectionRender: 'Render path',
       sectionForeground: 'Text color',
+      sectionRimSource: 'Static glass rim reflection',
+      rimSources: { outside: 'Outside', inside: 'Inside' },
+      rimSourceHint:
+        'The chips at the bottom left paint their own backdrop filter, so Chromium only gives them the covers inside their box.',
+      rimChipsCaption: 'Static glass',
       tiers: { off: 'Off', clear: 'Clear', regular: 'Regular', legible: 'Legible' },
       renderModes: { refract: 'Refract', frosted: 'Frosted' },
       foregrounds: { auto: 'Theme', light: 'Light text', dark: 'Dark text' },
@@ -769,6 +778,10 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       sectionTier: '可读性档位',
       sectionRender: '渲染路径',
       sectionForeground: '文字颜色',
+      sectionRimSource: '静态玻璃镜缘取色',
+      rimSources: { outside: '向外', inside: '向内' },
+      rimSourceHint: '左下角的玻璃在自身挂背景滤镜，Chromium 只提供它们盒内的封面像素。',
+      rimChipsCaption: '静态玻璃',
       tiers: { off: '关闭', clear: '通透', regular: '标准', legible: '易读' },
       renderModes: { refract: '折射', frosted: '磨砂' },
       foregrounds: { auto: '跟随主题', light: '浅色字', dark: '深色字' },

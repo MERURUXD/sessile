@@ -932,6 +932,8 @@ export class GlassSurfaceController {
           refCfg?.abbeNumber ?? this.baseRefraction?.abbeNumber ?? material.abbeNumber
         const rimReflection =
           refCfg?.rimReflection ?? this.baseRefraction?.rimReflection ?? material.rimReflection
+        const rimReflectionSource =
+          refCfg?.rimReflectionSource ?? this.baseRefraction?.rimReflectionSource
         const baseScaleMultiplier = refCfg?.scaleMultiplier ?? this.baseRefraction?.scaleMultiplier
         // Attenuating through the displacement `scale` keeps the encoded map (and its key) intact.
         const scaleMultiplier = legibility
@@ -962,6 +964,7 @@ export class GlassSurfaceController {
           dispersion,
           abbeNumber,
           rimReflection,
+          rimReflectionSource,
           scaleMultiplier,
           mapScale,
           maxMapPixels,

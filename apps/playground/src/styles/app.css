@@ -1387,6 +1387,36 @@
   cursor: grabbing;
 }
 
+/* Resting `backdropTarget: 'container'` glass: each chip carries its own backdrop filter. */
+.pg-rim-chips {
+  position: absolute;
+  left: 24px;
+  /* Clears the floating lab switcher along the bottom edge. */
+  bottom: 88px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.pg-rim-chip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .pg-rim-chips {
+    left: 12px;
+    gap: 10px;
+  }
+}
+
 @media (min-width: 901px) {
   .bench[data-inspector='open'] .pg-cover-grid {
     padding-right: 348px;

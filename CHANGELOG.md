@@ -2,6 +2,12 @@
 
 All notable changes to the published `@sessile/*` packages (`@sessile/core`, `@sessile/dom`, `@sessile/presets`, `@sessile/react`) are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Rim Reflection Source (`@sessile/dom`)**: `RefractFilterConfig.rimReflectionSource` (`'outside' | 'inside'`, default `'outside'`, exported as `RimReflectionSource`) chooses where the Route B3 rim reflection takes its colors. It flows through `RefractFilterFrame`, the `refraction` option and `GlassSurfaceFrame.refraction` like the other lens settings; it is a sampling strategy rather than a material property, so `OpticalMaterial` does not carry it. Chromium only feeds a `backdrop-filter` the backdrop inside the filtered element's box, mirrored past its edge, so on a `backdropTarget: 'container'` surface (and on a morph layer that samples exactly its shape box since 0.5.2) an outward sample never reaches the page around the glass: it only colors the outermost rim pixels with the box's own interior. `'inside'` displaces the same blurred, saturated, rim-masked branch inward along the bezel normal instead, so the reflection covers the whole rim band, keeps working while the host fades its own opacity, and leaves the filter region at `0%..100%` (no `userSpaceOnUse` expansion). The inward scale is capped at the shape's thinner side, so no sample crosses the midline of a small control (a 40px icon button reaches at most 20px in). One scale serves the whole field, so separate primitives are limited by the thinnest; an absorbed droplet yields to the dominant primitive, so a morph's last frame reflects exactly like the resting surface. Legibility routing is unchanged. A real-Chromium spec on a red / neutral / blue backdrop pins that `'inside'` carries the inner color across the rim of a container surface, including at 60% host opacity, while neither source picks up the surroundings. The hand-off spec now covers both sources at device scales 1, 1.25 and 1.5.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added

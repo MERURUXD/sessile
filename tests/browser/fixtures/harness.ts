@@ -188,7 +188,7 @@ const harness = {
   defaults: DEFAULT_OPTICAL_MATERIALS,
   clearLens: CLEAR_LENS,
 
-  setBackdrop(kind: 'checker' | 'flat'): void {
+  setBackdrop(kind: 'checker' | 'flat' | 'zones'): void {
     document.body.dataset.backdrop = kind
   },
 
