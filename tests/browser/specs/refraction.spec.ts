@@ -160,4 +160,40 @@ test.describe('backdropTarget: container', () => {
     expect(fadedDiff).toBeLessThan(full * 0.9)
     expect(record('center at opacity 0.6', meanDiff(faded, reference, CENTER))).toBeLessThan(CENTER_MAX)
   })
+
+  test('rimReflection samples surrounding backdrop cleanly without an inner filter-region seam', async ({
+    page,
+  }) => {
+    const reference = await stableScreenshot(page)
+
+    // Render with backdropTarget: 'layers' (800x600 stage gives 200+ px margin around the pane)
+    // as the ground-truth surrounding-backdrop reflection for the same pane.
+    const layersId = await mountAndRender(page, {
+      mode: 'refract',
+      material: { rimReflection: 0.6 },
+    })
+    const layersShot = await refractedShot(page, reference)
+    await page.evaluate((id) => window.harness.dispose(id), layersId)
+    await expect.poll(async () => meanDiffOver(await screenshot(page), reference, BEZEL)).toBeLessThan(1)
+
+    // Render with backdropTarget: 'container' (tight 320x200 bounds): with an unexpanded 0%..100%
+    // SVG filter region, outward rim displacement clips at [0..W] x [0..H], dropping outer-rim
+    // reflection and creating a hard rectangular inner seam that diverges sharply from `layers`.
+    await mountAndRender(
+      page,
+      { mode: 'refract', container: box, material: { rimReflection: 0.6 } },
+      [local],
+    )
+    const containerShot = await refractedShot(page, reference)
+
+    expect(record('container vs layers rim bezel', meanDiffOver(containerShot, layersShot, BEZEL))).toBeLessThan(
+      3,
+    )
+    expect(record('container rim center', meanDiff(containerShot, reference, CENTER))).toBeLessThan(
+      CENTER_MAX,
+    )
+    expect(
+      record('container rim outside corners', meanDiffOver(containerShot, reference, OUTSIDE_CORNERS)),
+    ).toBeLessThan(LEAK_MAX)
+  })
 })
