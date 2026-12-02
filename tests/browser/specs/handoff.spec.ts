@@ -104,6 +104,68 @@ function restingPanel(page: Page, material: MountOptions['material']): Promise<I
   return capture(page, { mode: 'refract', container: PANEL, material, refraction: LENS }, [local])
 }
 
+/** A white-text response under a bright, busy backdrop: film, table, blur and lens scale all engage. */
+const LEGIBILITY: NonNullable<MountOptions['legibility']> = {
+  foreground: [1, 1, 1],
+  tier: 'legible',
+  telemetry: { lumaHigh: 1, lumaLow: 0.5, channelHigh: 1, channelLow: 0.3, chroma: 0.9, detail: 0.5 },
+}
+const INTERIOR: Region = { x: PANEL.x + 80, y: PANEL.y + 40, width: 160, height: 120 }
+
+/**
+ * Drops the 2px of a band that touch the panel contour. A tinted veil's contour pixel differs
+ * between the two paths with or without legibility: the container paints its background over
+ * the border box, the morph veil through `clip-path: path()`, and Chromium antialiases them
+ * differently. Everything inward of that pixel composites the same filter output.
+ */
+function insetFromContour(band: Region): Region {
+  const inset = 2
+  const touchesLeft = band.x <= PANEL.x
+  const touchesRight = band.x + band.width >= PANEL.x + PANEL.width
+  const touchesTop = band.y <= PANEL.y
+  const touchesBottom = band.y + band.height >= PANEL.y + PANEL.height
+  const x = band.x + (touchesLeft ? inset : 0)
+  const y = band.y + (touchesTop ? inset : 0)
+  return {
+    x,
+    y,
+    width: band.width - (touchesLeft ? inset : 0) - (touchesRight ? inset : 0),
+    height: band.height - (touchesTop ? inset : 0) - (touchesBottom ? inset : 0),
+  }
+}
+
+/**
+ * The resting panel resolves legibility itself; the morph layer is then rendered with that
+ * surface's params while the resting container is hidden, as when a morph hands back to it.
+ */
+async function legibleHandoff(page: Page): Promise<{ rest: Image; morph: Image }> {
+  const restId = await page.evaluate(
+    async ({ panel, material, lens, legibility }) => {
+      const id = window.harness.mount({ mode: 'refract', container: panel, material, refraction: lens, legibility })
+      const local = { x: panel.width / 2, y: panel.height / 2, width: panel.width, height: panel.height, radius: panel.radius }
+      await window.harness.render(id, [local], { dpr: window.devicePixelRatio })
+      return id
+    },
+    { panel: PANEL, material: MATERIAL, lens: LENS, legibility: LEGIBILITY },
+  )
+  const rest = await stableScreenshot(page)
+  await page.evaluate(
+    async ({ restId, panel, droplet, blendK, material, lens }) => {
+      await window.harness.setContainerStyle(restId, 'visibility', 'hidden')
+      const id = window.harness.mount({ mode: 'refract', material, refraction: lens })
+      const primitives = [
+        { x: panel.x + panel.width / 2, y: panel.y + panel.height / 2, width: panel.width, height: panel.height, radius: panel.radius },
+        { x: droplet.x + droplet.width / 2, y: droplet.y + droplet.height / 2, width: droplet.width, height: droplet.height, radius: droplet.radius },
+      ]
+      await window.harness.render(id, primitives, { blendK, dpr: window.devicePixelRatio, legibilityFrom: restId })
+    },
+    { restId, panel: PANEL, droplet: DROPLET, blendK: BLEND_K, material: MATERIAL, lens: LENS },
+  )
+  const morph = await stableScreenshot(page)
+  await page.evaluate(() => window.harness.disposeAll())
+  return { rest, morph }
+}
+
 for (const dpr of [1, 1.25, 1.5]) {
   test.describe(`device scale ${dpr}`, () => {
     test.use({ deviceScaleFactor: dpr })
@@ -121,6 +183,20 @@ for (const dpr of [1, 1.25, 1.5]) {
       record('hand-off mean', handoff.mean)
       // Both paths composite identical filter output; allow one level of rounding.
       expect(record('hand-off max', handoff.max)).toBeLessThanOrEqual(1)
+    })
+
+    test('a morph frame following the resting legibility response matches it', async ({ page }) => {
+      await openFixture(page)
+      const plain = await restingPanel(page, MATERIAL)
+      const { rest, morph } = await legibleHandoff(page)
+      const regions = [...EDGE_BANDS.map(insetFromContour), INTERIOR]
+
+      // Guard against a vacuous pass: legibility must visibly change the resting glass.
+      expect(record('legibility vs none', compare(rest, plain, regions, dpr).mean)).toBeGreaterThan(4)
+
+      const handoff = compare(morph, rest, regions, dpr)
+      record('legible hand-off mean', handoff.mean)
+      expect(record('legible hand-off max', handoff.max)).toBeLessThanOrEqual(1)
     })
   })
 }

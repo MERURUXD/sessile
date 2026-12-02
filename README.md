@@ -55,6 +55,14 @@ Each package's main entry is its stable API. Optional, experimental and internal
 
 Hosts that orchestrate their own morph layers build on the low-level functions in the main entries (`extractFieldContourPath`, `interpolateVeilOptics`, `createRefractFilterController`, `buildBackdropFilterCss`, `computeClampedRefractBounds`, the popover motion helpers). These are part of the stable API alongside `GlassSurfaceController`.
 
+A morph layer that hands off to a resting surface should paint that surface's legibility response rather than smooth its own. Pass the resting controller's live params on each morph frame; the layer then applies the same film, filter table, blur, lens attenuation and edge compensation, and runs no smoothing of its own:
+
+```ts
+morph.render({ field, material, legibility: resting.getLegibilityParams() })
+```
+
+`undefined` keeps the morph controller's own `setLegibility` driver, and `null` turns legibility off for that frame.
+
 ## Development
 
 Requires Node.js 24+ and the pnpm version pinned in `package.json` (`packageManager`).

@@ -2,6 +2,12 @@
 
 All notable changes to the published `@sessile/*` packages (`@sessile/core`, `@sessile/dom`, `@sessile/presets`, `@sessile/react`) are documented in this file.
 
+## Unreleased
+
+### Added
+
+- **Followed Legibility Frames (`@sessile/dom`)**: `GlassSurfaceFrame.legibility` applies a legibility response another surface already resolved, usually `getLegibilityParams()` of the resting surface a morph layer hands off to. That frame's Route B3 filter table, veil film (`veilRgba`), fallback correction stage, blur boost, saturation and refraction scale, and edge compensation all come from those params, so the last morph frame paints what the resting surface does instead of a second, separately smoothed response. The controller's own driver is not sampled, resolved or ticked while such frames render; `null` turns legibility off for the frame and `undefined` keeps the driver from `setLegibility`. The veil paints `veilRgba` as is: a literal-color `frostedBackground` / `refractTintBackground` is ignored because the source already composited its film onto its own base tint, while an override the film cannot be composited onto stays verbatim. Solid mode ignores the field. `getLegibilityParams()` returns the followed params while the last frame carries them. A real-Chromium spec pins the hand-off with legibility at device scales 1, 1.25 and 1.5.
+
 ## [0.5.2] - 2026-12-02
 
 ### Added

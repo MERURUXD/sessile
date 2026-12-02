@@ -25,6 +25,8 @@ import {
   type SurfaceRenderMode,
 } from '@sessile/dom'
 import { resetCapabilityCache } from '@sessile/dom/internal'
+import { createGlassLegibility } from '@sessile/dom/legibility'
+import type { BackdropTelemetry, LegibilityTier } from '@sessile/core/legibility'
 
 export interface PrimitiveSpec {
   x: number
@@ -51,6 +53,8 @@ export interface MountOptions {
   /** Renders onto the container itself; the container is placed and rounded as `box`. */
   container?: BoxSpec
   disableRefractOnReducedMotion?: boolean
+  /** Adaptive legibility driven by fixed telemetry, so the response is deterministic. */
+  legibility?: { foreground: [number, number, number]; tier?: LegibilityTier; telemetry: BackdropTelemetry }
 }
 
 export interface RenderOptions {
@@ -59,6 +63,8 @@ export interface RenderOptions {
   refractBounds?: { x: number; y: number; width: number; height: number }
   /** Defaults to 1; pass `window.devicePixelRatio` to exercise device-pixel alignment. */
   dpr?: number
+  /** Applies another surface's resolved legibility response (`frame.legibility`). */
+  legibilityFrom?: number
 }
 
 export interface LayerInfo {
@@ -233,6 +239,11 @@ const harness = {
       overlayRenderer:
         overlay === 'shared' ? createGlassOverlayRenderer({ context: 'shared' }) : undefined,
     })
+    if (options.legibility) {
+      const { telemetry, ...target } = options.legibility
+      controller.setLegibility(createGlassLegibility(target))
+      controller.setBackdropTelemetry(telemetry)
+    }
     entries.set(id, { controller, container, filterId, isHost: Boolean(box) })
     return id
   },
@@ -244,6 +255,9 @@ const harness = {
       opacity: options.opacity ?? 1,
       refractBounds: options.refractBounds,
       dpr: options.dpr ?? 1,
+    }
+    if (options.legibilityFrom !== undefined) {
+      frame.legibility = entry(options.legibilityFrom).controller.getLegibilityParams()
     }
     controller.render(frame)
     await nextFrames(2)
