@@ -255,8 +255,8 @@ export function TestChart({ messages, compact = false }: TestChartProps): ReactE
                 className={`inspect-pills-track chart-anim${row.reverse ? ' is-reverse' : ''}`}
                 style={{ animationDuration: `${row.durationSec}s` }}
               >
-                {[0, 1].map((dup) => (
-                  <div key={dup} className="inspect-pills-group" aria-hidden={dup === 1 || undefined}>
+                {[0, 1, 2, 3].map((dup) => (
+                  <div key={dup} className="inspect-pills-group" aria-hidden={dup > 0 || undefined}>
                     {row.pills.map((pill, idx) => (
                       <span
                         key={idx}
