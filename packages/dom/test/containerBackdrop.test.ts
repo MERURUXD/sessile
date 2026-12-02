@@ -141,6 +141,51 @@ test('a resting container encodes the same lens as a morphing refract filter', (
   controller.dispose()
 })
 
+test('a morph frame with an absorbed droplet samples and encodes exactly like the resting container', () => {
+  // The popover's last opening frame still carries its droplet, merged deep inside the panel. A
+  // layers surface rendering it must sample the same box and encode the same lens as the resting
+  // container, or the hand-off pops: rim reflection and dispersion read the backdrop past the
+  // edge, which Chromium only supplies inside the sampling element's own box.
+  const { doc, controller, render } = setup(CHROME_ENV)
+  render()
+  const resting = lensSignature(doc.body.querySelectorAll('filter')[0]!)
+
+  const origin = { x: 40.25, y: 30.75 }
+  const morphDoc = new MockDocument()
+  const stage = morphDoc.createElement('div') as unknown as MockElement
+  morphDoc.body.appendChild(stage)
+  const morph = new GlassSurfaceController({
+    container: stage as unknown as HTMLElement,
+    document: morphDoc as unknown as Document,
+    env: CHROME_ENV,
+    theme: 'dark',
+    mode: 'refract',
+    filterId: 'morph-lens',
+    overlayRenderer: overlaySpy().renderer,
+  })
+  morph.render({
+    field: {
+      blendK: 12,
+      primitives: [
+        { id: 'platter', center: { x: origin.x + WIDTH / 2, y: origin.y + HEIGHT / 2 }, size: { width: WIDTH, height: HEIGHT }, radius: 30 },
+        { id: 'droplet', center: { x: origin.x + 100, y: origin.y + 30 }, size: { width: 4, height: 4 }, radius: 2 },
+      ],
+    },
+    material: DEFAULT_OPTICAL_MATERIALS.dark.frosted,
+    refraction: LENS,
+  })
+  const refract = morph.getElements().refractBackdrop as unknown as MockElement
+  assert.equal(refract.style.transform, `translate3d(${origin.x}px, ${origin.y}px, 0)`)
+  assert.equal(refract.style.width, `${WIDTH}px`)
+  assert.equal(refract.style.height, `${HEIGHT}px`)
+  const morphing = lensSignature(morphDoc.body.querySelectorAll('filter')[0]!)
+  assert.equal(morphing.tiles.length, 8, 'absorbed droplet keeps the nine-slice encoding')
+  assert.deepEqual(morphing.tiles, resting.tiles)
+  assert.deepEqual(morphing.scales, resting.scales)
+  morph.dispose()
+  controller.dispose()
+})
+
 test('frosted fallback writes blur and tint to the container', () => {
   const { doc, container, controller, render } = setup(SAFARI_ENV)
   render()

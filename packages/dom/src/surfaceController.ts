@@ -16,6 +16,8 @@ import {
   DEFAULT_OPTICAL_MATERIALS,
   clamp,
   computeFieldBounds,
+  computeFieldShapeBounds,
+  findShapeDominantPrimitive,
   extractFieldContourPath,
   tryParseCssRgba,
   type BackdropVeilOptics,
@@ -85,7 +87,6 @@ const HOST_PAINT_PROPERTIES = [
 ] as const
 
 type SavedDeclaration = readonly [property: string, value: string, priority: string]
-const REFRACT_MARGIN_PX = 6
 const DPR_ALIGNMENT_CANDIDATES = [1, 2, 3, 4, 5, 6, 8, 10, 12] as const
 
 function computeDprAlignmentQuantum(dpr: number): number {
@@ -385,60 +386,82 @@ export function computeAutoSurfaceBounds(
 }
 
 /**
- * Computes tight Route B3 refraction backdrop bounds clamped inside `surfaceBounds`
- * while preserving enough padding for multi-primitive `smin` liquid bridges.
- * When `alignStep > 1`, bounds snap outward to multiples of `alignStep` before clamping.
+ * Computes the Route B3 refraction backdrop box: the field's tight glass shape
+ * (`computeFieldShapeBounds`) clamped inside `surfaceBounds`, unrounded.
+ *
+ * Chromium's `backdrop-filter` only samples the backdrop inside the element's own box and
+ * edge-extends it beyond, so every sample reaching past the glass edge (rim reflection,
+ * dispersion, edge antialiasing) depends on where that box ends. A resting surface painted with
+ * `backdropTarget: 'container'` samples exactly its border box, so the box here is the same
+ * shape box with no extra margin or pixel snapping; anything else makes the last morph frame and
+ * the resting glass sample different pixels, and the hand-off visibly pops.
+ * `alignStep > 1` snaps outward to multiples of `alignStep`, which keeps the sample grid still
+ * under stationary droplets while another one is dragged, at the cost of that parity.
  */
 export function computeClampedRefractBounds(
   field: GlassFieldState,
   surfaceBounds: Rect,
   alignStep = 1,
 ): Rect {
-  const sMinX = Math.floor(surfaceBounds.x)
-  const sMinY = Math.floor(surfaceBounds.y)
-  const sMaxX = Math.ceil(surfaceBounds.x + surfaceBounds.width)
-  const sMaxY = Math.ceil(surfaceBounds.y + surfaceBounds.height)
+  const sMinX = surfaceBounds.x
+  const sMinY = surfaceBounds.y
+  const sMaxX = surfaceBounds.x + surfaceBounds.width
+  const sMaxY = surfaceBounds.y + surfaceBounds.height
   const fallbackSurface: Rect = {
-    x: sMinX,
-    y: sMinY,
-    width: Math.max(1, sMaxX - sMinX),
-    height: Math.max(1, sMaxY - sMinY),
+    x: Math.floor(sMinX),
+    y: Math.floor(sMinY),
+    width: Math.max(1, Math.ceil(sMaxX) - Math.floor(sMinX)),
+    height: Math.max(1, Math.ceil(sMaxY) - Math.floor(sMinY)),
   }
 
-  const margin = Math.ceil(Math.max(0, field.blendK)) + REFRACT_MARGIN_PX
-  const raw = computeFieldBounds(field, margin)
+  const raw = computeFieldShapeBounds(field)
   if (raw.width <= 0 || raw.height <= 0) {
     return fallbackSurface
   }
 
   const step = Number.isFinite(alignStep) && alignStep >= 2 ? Math.round(alignStep) : 1
-  const minX = Math.max(
-    sMinX,
-    step > 1 ? Math.floor(raw.x / step) * step : Math.floor(raw.x),
-  )
-  const minY = Math.max(
-    sMinY,
-    step > 1 ? Math.floor(raw.y / step) * step : Math.floor(raw.y),
-  )
-  const maxX = Math.min(
-    sMaxX,
-    step > 1 ? Math.ceil((raw.x + raw.width) / step) * step : Math.ceil(raw.x + raw.width),
-  )
-  const maxY = Math.min(
-    sMaxY,
-    step > 1 ? Math.ceil((raw.y + raw.height) / step) * step : Math.ceil(raw.y + raw.height),
-  )
+  const snap = (v: number, up: boolean) => (step > 1 ? (up ? Math.ceil(v / step) : Math.floor(v / step)) * step : v)
+  const minX = Math.max(sMinX, snap(raw.x, false))
+  const minY = Math.max(sMinY, snap(raw.y, false))
+  const maxX = Math.min(sMaxX, snap(raw.x + raw.width, true))
+  const maxY = Math.min(sMaxY, snap(raw.y + raw.height, true))
 
   if (maxX <= minX || maxY <= minY) {
     return fallbackSurface
   }
 
-  return {
-    x: minX,
-    y: minY,
-    width: maxX - minX,
-    height: maxY - minY,
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+}
+
+/**
+ * Refract layer box for a layers surface.
+ *
+ * A field equivalent to one rounded rect samples exactly its shape box, unsnapped, the same box a
+ * resting `backdropTarget: 'container'` surface samples, so a morph landing on such a surface
+ * hands off without a step. It moves as a whole, so there is nothing stationary to shimmer.
+ *
+ * Any other field snaps outward to the device-pixel quantum and the map texel pitch. Chromium
+ * evaluates the backdrop filter on the element's own pixel grid, so while one droplet is dragged,
+ * an unsnapped origin would re-phase the whole sample under the droplets that stay put.
+ */
+function resolveLayerRefractBounds(
+  field: GlassFieldState,
+  surfaceBounds: Rect,
+  dprQuantum: number,
+  mapScale: number | undefined,
+  maxMapPixels: number | undefined,
+): Rect {
+  const tight = computeClampedRefractBounds(field, surfaceBounds)
+  if (findShapeDominantPrimitive(field)) {
+    return tight
   }
+  const effScale = resolveEffectiveMapScale(tight.width, tight.height, mapScale ?? 0.5, maxMapPixels)
+  const invScale = effScale > 0 ? 1 / effScale : 1
+  const nearestPitch = Math.round(invScale)
+  const pitch = nearestPitch >= 2 && Math.abs(invScale - nearestPitch) < 1e-4 ? nearestPitch : 1
+  const combinedAlign = lcmPositiveInt(dprQuantum, pitch)
+  const align = combinedAlign <= 16 ? combinedAlign : pitch
+  return align > 1 ? computeClampedRefractBounds(field, surfaceBounds, align) : tight
 }
 
 /**
@@ -894,26 +917,10 @@ export class GlassSurfaceController {
         const caustics = refCfg?.caustics ?? this.baseRefraction?.caustics
         const nineSlice = refCfg?.nineSlice ?? this.baseRefraction?.nineSlice
 
-        let refractBounds = frame.refractBounds ?? this.hostBorderBox() ?? undefined
-        if (!refractBounds) {
-          const rawRefract = computeClampedRefractBounds(frame.field, bounds)
-          const effScale = resolveEffectiveMapScale(
-            rawRefract.width,
-            rawRefract.height,
-            mapScale ?? 0.5,
-            maxMapPixels,
-          )
-          const invScale = effScale > 0 ? 1 / effScale : 1
-          const nearestPitch = Math.round(invScale)
-          const pitch =
-            nearestPitch >= 2 && Math.abs(invScale - nearestPitch) < 1e-4 ? nearestPitch : 1
-          const combinedAlign = lcmPositiveInt(dprQuantum, pitch)
-          const refractAlign = combinedAlign <= 16 ? combinedAlign : pitch
-          refractBounds =
-            refractAlign > 1
-              ? computeClampedRefractBounds(frame.field, bounds, refractAlign)
-              : rawRefract
-        }
+        const refractBounds =
+          frame.refractBounds ??
+          this.hostBorderBox() ??
+          resolveLayerRefractBounds(frame.field, bounds, dprQuantum, mapScale, maxMapPixels)
 
         filterController.updateFrame({
           bounds: refractBounds,

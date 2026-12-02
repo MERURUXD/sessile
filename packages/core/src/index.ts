@@ -35,6 +35,7 @@ export {
 
 export {
   computeFieldBounds,
+  computeFieldShapeBounds,
   computePairMergeStatus,
   computeRoundedBoxDistance,
   computeRoundedBoxSdf,
@@ -43,6 +44,7 @@ export {
   createPreparedField,
   evaluateFieldDistance,
   evaluateFieldSdf,
+  findShapeDominantPrimitive,
   prepareField,
   type PairMergeStatus,
   type PreparedField,

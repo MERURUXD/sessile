@@ -20,9 +20,9 @@ const entry = (name, path, limit, imports) => ({
 })
 
 export default [
-  entry('@sessile/core', 'packages/core/src/index.ts', '9.3 kB'),
+  entry('@sessile/core', 'packages/core/src/index.ts', '9.4 kB'),
   entry('@sessile/core { computeSmin }', 'packages/core/src/index.ts', '450 B', '{ computeSmin }'),
-  entry('@sessile/core/overlay', 'packages/core/src/entries/overlay.ts', '10.2 kB'),
+  entry('@sessile/core/overlay', 'packages/core/src/entries/overlay.ts', '10.3 kB'),
   entry('@sessile/core/legibility', 'packages/core/src/entries/legibility.ts', '3.2 kB'),
   entry('@sessile/dom', 'packages/dom/src/index.ts', '29.6 kB'),
   entry(
