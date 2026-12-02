@@ -98,6 +98,18 @@ test('two touching primitives still get the smin bulge where it reaches past the
   assert.ok(minFieldOutside(field, box) >= -1e-9)
 })
 
+test('two primitives too far apart to blend get no bulge from aligned edges', () => {
+  const far: GlassFieldState = { blendK: 20, primitives: [rect(-10, -10, 20, 20, 10), rect(990, -10, 20, 20, 10)] }
+  const box = computeFieldShapeBounds(far)
+  assert.deepEqual([box.x, box.y, box.width, box.height], [-10, -10, 1020, 20])
+
+  // From a gap of k on the neck no longer reaches zero; just inside it the bulge is kept.
+  for (const gap of [20, 19.5, 10]) {
+    const field: GlassFieldState = { blendK: 20, primitives: [rect(0, 0, 40, 40, 20), rect(40 + gap, 0, 40, 40, 20)] }
+    assert.ok(minFieldOutside(field, computeFieldShapeBounds(field)) >= -1e-9, `glass outside at gap ${gap}`)
+  }
+})
+
 test('findShapeDominantPrimitive returns the single active primitive', () => {
   const only = rect(0, 0, 50, 30, 8)
   assert.equal(findShapeDominantPrimitive({ blendK: 20, primitives: [only, rect(5, 5, 0, 0, 0)] }), only)

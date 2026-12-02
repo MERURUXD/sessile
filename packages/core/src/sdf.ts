@@ -376,14 +376,30 @@ function sminSideBulge(gap: number, count: number, k: number): number {
 }
 
 /**
+ * Euclidean distance between two primitives' border boxes. Outside both, `smin` subtracts
+ * `(k - d)^2 / 4k` from `min(dA, dB) >= (s - d) / 2`, where `d = |dA - dB|` and `s` is this
+ * separation; that stays non-negative for every `d` once `s >= k`, so such a pair never bridges
+ * or bulges.
+ */
+function boxSeparation(a: GlassPrimitive, b: GlassPrimitive): number {
+  const dx = Math.abs(a.center.x - b.center.x) - (a.size.width + b.size.width) * 0.5
+  const dy = Math.abs(a.center.y - b.center.y) - (a.size.height + b.size.height) * 0.5
+  return Math.hypot(dx > 0 ? dx : 0, dy > 0 ? dy : 0)
+}
+
+/**
  * Computes a tight axis-aligned box around the field's glass shape (its zero isosurface):
  * the active primitives' union box, extended per side only by the `smin` bulge that can
  * actually reach past it. Unlike `computeFieldBounds(field, blendK)`, a single primitive, or
  * one primitive with the others blended in well inside it, yields its own border box exactly.
+ * Two primitives too far apart to blend yield their plain union box. With three or more the
+ * per-side bulge is a conservative bound that ignores separation on the other axis.
  * Returns `{ x: 0, y: 0, width: 0, height: 0 }` when no primitive is active.
  */
 export function computeFieldShapeBounds(field: GlassFieldState): Rect {
   let count = 0
+  let first: GlassPrimitive | null = null
+  let second: GlassPrimitive | null = null
   // Outermost and second-outermost edge per side, as outward coordinates (-x, +x, -y, +y).
   let l1 = -Infinity
   let l2 = -Infinity
@@ -401,6 +417,11 @@ export function computeFieldShapeBounds(field: GlassFieldState): Rect {
       continue
     }
     count++
+    if (first === null) {
+      first = p
+    } else if (second === null) {
+      second = p
+    }
     const halfW = p.size.width * 0.5
     const halfH = p.size.height * 0.5
     const left = -(p.center.x - halfW)
@@ -438,7 +459,8 @@ export function computeFieldShapeBounds(field: GlassFieldState): Rect {
   }
 
   const k = field.blendK
-  const blended = count >= 2 && k > EPSILON
+  const blended =
+    count >= 2 && k > EPSILON && !(count === 2 && boxSeparation(first!, second!) >= k)
   const padL = blended ? sminSideBulge(l1 - l2, count, k) : 0
   const padR = blended ? sminSideBulge(r1 - r2, count, k) : 0
   const padT = blended ? sminSideBulge(t1 - t2, count, k) : 0
