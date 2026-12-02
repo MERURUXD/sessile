@@ -1,6 +1,6 @@
 {
   "name": "@sessile/presets",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "type": "module",
   "license": "MPL-2.0",
   "description": "Optional interaction presets (morphing menu, segmented pill, drag-merge) built on Sessile.",
