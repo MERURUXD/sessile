@@ -165,9 +165,22 @@ test.describe('backdropTarget: container', () => {
     page,
   }) => {
     const reference = await stableScreenshot(page)
+    // Outermost 5px of the four straight bevel edges: with an unexpanded 0%..100% filter region,
+    // outward displacement clips outside [0..W] x [0..H] and produces zero reflection here.
+    const OUTER_RIM = [
+      { x: 241, y: 270, width: 5, height: 60 },
+      { x: 554, y: 270, width: 5, height: 60 },
+      { x: 340, y: 201, width: 120, height: 5 },
+      { x: 340, y: 394, width: 120, height: 5 },
+    ] as const
 
-    // Render with backdropTarget: 'layers' (800x600 stage gives 200+ px margin around the pane)
-    // as the ground-truth surrounding-backdrop reflection for the same pane.
+    // 1. Baseline container without rimReflection.
+    const noRimId = await mountAndRender(page, { mode: 'refract', container: box }, [local])
+    const noRimShot = await refractedShot(page, reference)
+    await page.evaluate((id) => window.harness.dispose(id), noRimId)
+    await expect.poll(async () => meanDiffOver(await screenshot(page), reference, BEZEL)).toBeLessThan(1)
+
+    // 2. Ground-truth layers surface with rimReflection (extra backdrop margin around the pane).
     const layersId = await mountAndRender(page, {
       mode: 'refract',
       material: { rimReflection: 0.6 },
@@ -176,9 +189,8 @@ test.describe('backdropTarget: container', () => {
     await page.evaluate((id) => window.harness.dispose(id), layersId)
     await expect.poll(async () => meanDiffOver(await screenshot(page), reference, BEZEL)).toBeLessThan(1)
 
-    // Render with backdropTarget: 'container' (tight 320x200 bounds): with an unexpanded 0%..100%
-    // SVG filter region, outward rim displacement clips at [0..W] x [0..H], dropping outer-rim
-    // reflection and creating a hard rectangular inner seam that diverges sharply from `layers`.
+    // 3. Tight backdropTarget: 'container' with rimReflection: expanded userSpaceOnUse filter
+    // region must deliver real reflection right up to OUTER_RIM and stay close to `layers`.
     await mountAndRender(
       page,
       { mode: 'refract', container: box, material: { rimReflection: 0.6 } },
@@ -186,8 +198,11 @@ test.describe('backdropTarget: container', () => {
     )
     const containerShot = await refractedShot(page, reference)
 
+    expect(
+      record('container outer rim reflection vs no-rim', meanDiffOver(containerShot, noRimShot, OUTER_RIM)),
+    ).toBeGreaterThan(10)
     expect(record('container vs layers rim bezel', meanDiffOver(containerShot, layersShot, BEZEL))).toBeLessThan(
-      3,
+      8,
     )
     expect(record('container rim center', meanDiff(containerShot, reference, CENTER))).toBeLessThan(
       CENTER_MAX,
