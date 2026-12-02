@@ -7,7 +7,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inflateSync } from 'node:zlib'
-import { type GlassFieldState } from '@sessile/core'
+import {
+  DEFAULT_OPTICAL_MATERIALS,
+  interpolateOpticalMaterial,
+  type GlassFieldState,
+} from '@sessile/core'
 import { resolveRefractionProfileLut } from '@sessile/core/internal'
 import {
   DEFAULT_MAX_REFRACT_MAP_PIXELS,
@@ -423,6 +427,69 @@ test('createRefractFilterController derives asymmetric RGB displacement scales f
     abbeNumber: 0,
   })
   assert.equal(filterEl.querySelectorAll('feDisplacementMap').length, 1)
+
+  controller.dispose()
+})
+
+test('createRefractFilterController stays continuous when interpolating between linear dispersion and Cauchy abbeNumber', () => {
+  const doc = new MockDocument()
+  const controller = createRefractFilterController({
+    id: 'sessile-cauchy-interp-test',
+    document: doc as unknown as Document,
+    bezel: 20,
+    strength: 1.35,
+    profile: 'c2-squircle',
+    ior: 1.6,
+  })
+  controller.mount(doc.body as unknown as Element)
+
+  const svg = controller.svgElement as unknown as MockElement
+  const filterEl = svg.querySelectorAll('filter')[0]!
+  const field: GlassFieldState = {
+    blendK: 16,
+    primitives: [{ center: { x: 100, y: 60 }, size: { width: 160, height: 80 }, radius: 24 }],
+  }
+
+  const linearMat = { ...DEFAULT_OPTICAL_MATERIALS.light.crisp, dispersion: 3, abbeNumber: 0 }
+  const cauchyMat = { ...DEFAULT_OPTICAL_MATERIALS.light.crisp, dispersion: 0, abbeNumber: 20 }
+
+  const sampleScales = (from: typeof linearMat, to: typeof linearMat, t: number): number[] => {
+    const m = interpolateOpticalMaterial(from, to, t)
+    controller.updateFrame({
+      bounds: { x: 0, y: 0, width: 200, height: 120 },
+      field,
+      blurSigma: 1,
+      saturate: 1.5,
+      brightness: 1,
+      contrast: 1,
+      dispersion: m.dispersion,
+      abbeNumber: m.abbeNumber,
+    })
+    return filterEl
+      .querySelectorAll('feDisplacementMap')
+      .map((node) => Number(node.getAttribute('scale')))
+  }
+
+  // Forward (linear -> Cauchy) and reverse (Cauchy -> linear) must never jump at t -> 0 or t -> 1.
+  for (const [from, to] of [
+    [linearMat, cauchyMat],
+    [cauchyMat, linearMat],
+  ] as const) {
+    const s0 = sampleScales(from, to, 0)
+    const sEps = sampleScales(from, to, 0.001)
+    const sNear1 = sampleScales(from, to, 0.999)
+    const s1 = sampleScales(from, to, 1)
+    for (let ch = 0; ch < 3; ch++) {
+      assert.ok(
+        Math.abs(sEps[ch]! - s0[ch]!) < 0.05,
+        `channel ${ch} jumped near t=0: ${s0[ch]} -> ${sEps[ch]}`,
+      )
+      assert.ok(
+        Math.abs(s1[ch]! - sNear1[ch]!) < 0.05,
+        `channel ${ch} jumped near t=1: ${sNear1[ch]} -> ${s1[ch]}`,
+      )
+    }
+  }
 
   controller.dispose()
 })

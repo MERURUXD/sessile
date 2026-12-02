@@ -379,7 +379,7 @@ export function buildOpticsLabMaterial(
     bevel: config.bevelPx,
     refraction: config.refractionStrength * 50,
     blur: frosted ? Math.max(config.blurPx, SHOWCASE_FROSTED_BLUR_PX) : config.blurPx,
-    dispersion: config.dispersionPx,
+    dispersion: config.cauchyDispersion ? 0 : config.dispersionPx,
     abbeNumber: config.cauchyDispersion ? config.abbeNumber : 0,
     saturation: config.saturation,
     rimMode: config.rimMode,

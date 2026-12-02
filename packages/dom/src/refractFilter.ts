@@ -956,22 +956,27 @@ export function createRefractFilterController(
     }
 
     const baseScale = Math.max(0, 2 * maxDisplacementPx * scaleMultiplier)
+    // Guard against phantom single-channel blue/red edge shifts when base refraction is zero.
+    const effectiveDispersion = baseScale > 0 ? Math.min(dispersion, baseScale * 0.5) : 0
     if (abbeNumber > 0 && dispNodes.length === 3) {
-      const scales = computeCauchyDispersionScales({
+      // Combine Cauchy physical channel scales with any linear pixel dispersion additively so
+      // interpolating between linear-dispersion and Cauchy materials stays C0-continuous.
+      const cauchy = computeCauchyDispersionScales({
         baseScale,
         ior,
         abbeNumber,
       })
-      const scaleKey = `c:${scales.r.toFixed(3)}:${scales.g.toFixed(3)}:${scales.b.toFixed(3)}`
+      const scaleR = Math.max(0, cauchy.r - effectiveDispersion)
+      const scaleG = cauchy.g
+      const scaleB = Math.max(0, cauchy.b + effectiveDispersion)
+      const scaleKey = `c:${scaleR.toFixed(3)}:${scaleG.toFixed(3)}:${scaleB.toFixed(3)}`
       if (scaleKey !== prevScaleKey) {
-        dispNodes[0]!.element.setAttribute('scale', String(scales.r))
-        dispNodes[1]!.element.setAttribute('scale', String(scales.g))
-        dispNodes[2]!.element.setAttribute('scale', String(scales.b))
+        dispNodes[0]!.element.setAttribute('scale', String(scaleR))
+        dispNodes[1]!.element.setAttribute('scale', String(scaleG))
+        dispNodes[2]!.element.setAttribute('scale', String(scaleB))
         prevScaleKey = scaleKey
       }
     } else {
-      // Guard against phantom single-channel blue/red edge shifts when base refraction is zero.
-      const effectiveDispersion = baseScale > 0 ? Math.min(dispersion, baseScale * 0.5) : 0
       const scaleKey = `${baseScale.toFixed(2)}:${effectiveDispersion.toFixed(2)}`
       if (scaleKey !== prevScaleKey) {
         for (let i = 0; i < dispNodes.length; i++) {
