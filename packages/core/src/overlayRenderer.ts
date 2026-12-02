@@ -74,6 +74,8 @@ uniform vec4 uBorderColor;      // normalized RGBA of optional uniform inner bor
 uniform vec2 uBorderParams;     // (borderWidthPx, rimBottomRatio)
 uniform vec4 uPhysicalLight;    // (lx, ly, lz, enabled)
 uniform vec4 uPhysicalParams;   // (bevelPx, specularStrength, shadeStrength, profileCode)
+uniform vec4 uPhysicalOptics;   // (backBounceStrength, causticStrength, bezelShineStrength, reserved)
+uniform vec4 uRimBounceColor;   // normalized RGBA ambient bounce tint (a = tint mix in [0, 1])
 
 struct SdfSample {
   float dist;
@@ -245,6 +247,7 @@ void main() {
   }
 
   float rimA = 0.0;
+  vec3 physLitRgb = vec3(0.0);
   float physLitA = 0.0;
   float physShadeA = 0.0;
   float isPhysicalRim = step(0.5, uPhysicalLight.w) * (1.0 - hasUniformBorder);
@@ -304,11 +307,28 @@ void main() {
     vec2 planar = L.xy / max(length(L.xy), 1e-4);
     float facing = dot(normal, planar);
     float fresnel = safePow(clamp(1.0 - N.z, 0.0, 1.0), 4.0);
-    float rimTerm = fresnel * (0.25 + 0.75 * max(facing, 0.0) + 0.45 * max(-facing, 0.0));
+    float frontRim = fresnel * (0.25 + 0.75 * max(facing, 0.0));
+    float backRim = fresnel * 0.45 * max(-facing, 0.0);
+    float shineBand = bandCoverage(d, -1.2, 0.0, aa);
+    float diagLobe = facing * facing;
+    float bezelShine = shineBand * (0.18 + 0.82 * diagLobe * diagLobe) * uPhysicalOptics.z;
+    float causticProfile = smoothstep(0.0, 0.25, t) * smoothstep(0.92, 0.18, t);
+    float causticDir = max(max(-facing, 0.0), clamp(normal.y, 0.0, 1.0) * 0.65);
+    float causticA = uPhysicalParams.y * causticProfile * causticDir * uPhysicalOptics.y * glassMask * uOpacity;
+    float frontA = (uPhysicalParams.y * (highlight + bezelShine) + uRimParams.x * frontRim) * glassMask * uOpacity;
+    float bounceA = (uPhysicalParams.y * uPhysicalOptics.x * bounce + uRimParams.x * backRim) * glassMask * uOpacity;
+    vec3 bounceColor = mix(vec3(1.0), uRimBounceColor.rgb, clamp(uRimBounceColor.a, 0.0, 1.0));
+    float litSum = frontA + bounceA + causticA;
+    float totalLit = clamp(litSum, 0.0, 1.0);
+    vec3 litRgb = vec3(frontA) + bounceColor * bounceA + vec3(1.0, 0.92, 0.86) * causticA;
+    if (litSum > 1.0) {
+      litRgb *= totalLit / litSum;
+    }
+
     float shadeTerm = safePow(clamp(1.0 - N.z, 0.0, 1.0), 2.5) * (0.45 + 0.55 * max(-facing, 0.0));
-    float lit = clamp((uPhysicalParams.y * (highlight + 0.45 * bounce) + uRimParams.x * rimTerm) * glassMask * uOpacity, 0.0, 1.0);
-    float dark = clamp(uPhysicalParams.z * shadeTerm * glassMask * uOpacity, 0.0, 1.0) * (1.0 - lit);
-    physLitA = lit;
+    float dark = clamp(uPhysicalParams.z * shadeTerm * glassMask * uOpacity, 0.0, 1.0) * (1.0 - totalLit);
+    physLitRgb = litRgb;
+    physLitA = totalLit;
     physShadeA = dark;
   }
 
@@ -321,7 +341,7 @@ void main() {
   // Premultiplied alpha composite: uniform border over inner/physical rim over hairline and shadow
   float darkA = clamp(shadowA + hairA * (1.0 - shadowA), 0.0, 1.0);
   vec3 shadeColor = vec3(0.03921569, 0.07058824, 0.10980392);
-  vec3 afterRimRgb = vec3(rimA + physLitA) + shadeColor * physShadeA;
+  vec3 afterRimRgb = vec3(rimA) + physLitRgb + shadeColor * physShadeA;
   float totalRimA = clamp(rimA + physLitA + physShadeA * (1.0 - rimA), 0.0, 1.0);
   float afterRimA = totalRimA + darkA * (1.0 - totalRimA);
   vec3 outRgb = borderRgb + afterRimRgb * (1.0 - borderA);
@@ -747,6 +767,8 @@ const UNIFORM_NAMES = [
   'uBorderParams',
   'uPhysicalLight',
   'uPhysicalParams',
+  'uPhysicalOptics',
+  'uRimBounceColor',
 ] as const
 
 type OverlayUniforms = Record<(typeof UNIFORM_NAMES)[number], WebGLUniformLocation | null>
@@ -841,6 +863,21 @@ function createOverlayProgram(gl: WebGL2RenderingContext): OverlayProgram {
         Math.min(1, Math.max(0, material.rimOpacity * 2)),
         Math.min(1, Math.max(0, material.rimShade ?? 0.32)),
         profileCode,
+      )
+      gl.uniform4f(
+        uniforms.uPhysicalOptics,
+        Math.min(1.5, Math.max(0, material.rimBackBounce ?? 0.45)),
+        Math.min(1, Math.max(0, material.rimCaustic ?? 0.28)),
+        Math.min(1, Math.max(0, material.bezelShine ?? 0.38)),
+        0,
+      )
+      const bounceRgba = material.rimBounceRgba ?? [1, 1, 1, 0]
+      gl.uniform4f(
+        uniforms.uRimBounceColor,
+        Math.min(1, Math.max(0, bounceRgba[0])),
+        Math.min(1, Math.max(0, bounceRgba[1])),
+        Math.min(1, Math.max(0, bounceRgba[2])),
+        Math.min(1, Math.max(0, bounceRgba[3])),
       )
 
       gl.drawArrays(gl.TRIANGLES, 0, 3)

@@ -99,6 +99,14 @@ export interface OpticalMaterial {
   lightElevation?: number
   /** Optional grazing blue-black rim shade strength in `[0, 1]` for `rimMode === 'physical'` (defaults to `0.32`). */
   rimShade?: number
+  /** Optional opposite-side internal back-bounce reflection strength in `[0, 1.5]` for `rimMode === 'physical'` (defaults to `0.45`). */
+  rimBackBounce?: number
+  /** Optional warm bottom/opposite-side internal caustic glow strength in `[0, 1]` for `rimMode === 'physical'` (defaults to `0.28`). */
+  rimCaustic?: number
+  /** Optional crisp 1.2px diagonal bezel catchlight strength in `[0, 1]` for `rimMode === 'physical'` (defaults to `0.38`). */
+  bezelShine?: number
+  /** Optional ambient colored rim-bounce RGBA `[r, g, b, a]` for `rimMode === 'physical'` (`a` controls tint mix in `[0, 1]`; defaults to `[1, 1, 1, 0]`). */
+  rimBounceRgba?: readonly [number, number, number, number]
   /**
    * Optional Abbe number (`V_d`) enabling physical Cauchy RGB dispersion (`n_F - n_C = (n_d - 1) / V_d`).
    * Lower positive values disperse more strongly (e.g. `64` crown glass, `25` flint glass); `0` or `undefined`

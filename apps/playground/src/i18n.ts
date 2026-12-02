@@ -183,6 +183,9 @@ export interface PlaygroundMessages {
     rimOpacityLabel: string
     rimModeLabel: string
     lightAngleLabel: string
+    backBounceLabel: string
+    causticLabel: string
+    bezelShineLabel: string
     rimModes: Record<RimMode, string>
     wireframeButton: string
     oscillateButton: string
@@ -445,6 +448,9 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       rimOpacityLabel: 'Rim light',
       rimModeLabel: 'Rim shading',
       lightAngleLabel: 'Light angle',
+      backBounceLabel: 'Back bounce',
+      causticLabel: 'Warm caustic',
+      bezelShineLabel: 'Bezel shine',
       rimModes: {
         directional: 'Directional',
         soft: 'Soft',
@@ -727,6 +733,9 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       rimOpacityLabel: '边缘光',
       rimModeLabel: '边缘光模式',
       lightAngleLabel: '光源角度',
+      backBounceLabel: '背光回弹',
+      causticLabel: '暖色底焦散',
+      bezelShineLabel: '对角锋光',
       rimModes: {
         directional: '定向',
         soft: '柔和',

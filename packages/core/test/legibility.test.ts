@@ -210,7 +210,18 @@ test('material response is identity at zero risk and reaches the tier floors at 
 
 test('edge compensation scales alphas only and clears optional keys left by a previous material', () => {
   const base: OpticalMaterial = DEFAULT_OPTICAL_MATERIALS.dark.frosted
-  const lit: OpticalMaterial = { ...base, borderWidth: 1.5, rimShade: 0.4, hairlineSideAlpha: 0.6, shadowAlpha: 0.3 }
+  const lit: OpticalMaterial = {
+    ...base,
+    borderWidth: 1.5,
+    rimShade: 0.4,
+    rimBackBounce: 0.7,
+    rimCaustic: 0.5,
+    bezelShine: 0.6,
+    rimBounceRgba: [0.2, 0.6, 1, 0.5],
+    abbeNumber: 20,
+    hairlineSideAlpha: 0.6,
+    shadowAlpha: 0.3,
+  }
   const out: OpticalMaterial = { ...base }
   const params = { hairlineScale: 1.25, shadowScale: 4 }
 
@@ -225,6 +236,11 @@ test('edge compensation scales alphas only and clears optional keys left by a pr
   compensateLegibilityEdges(base, { hairlineScale: 1, shadowScale: 1 }, out)
   assert.equal(out.borderWidth, undefined)
   assert.equal(out.rimShade, undefined)
+  assert.equal(out.rimBackBounce, undefined)
+  assert.equal(out.rimCaustic, undefined)
+  assert.equal(out.bezelShine, undefined)
+  assert.equal(out.rimBounceRgba, undefined)
+  assert.equal(out.abbeNumber, undefined)
   assert.equal(out.shadowAlpha, base.shadowAlpha)
 })
 
