@@ -2,6 +2,12 @@
 
 All notable changes to the published `@sessile/*` packages (`@sessile/core`, `@sessile/dom`, `@sessile/presets`, `@sessile/react`) are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Outward Rim Reflection Inner Seam (`@sessile/dom`)**: Expanded the Route B3 SVG `<filter>` region in `userSpaceOnUse` while `rimReflection > 0` (by `ceil(outwardReach * 0.5) + 20` px on each side, restoring `0%..100%` when disabled). Previously, the fixed `0%..100%` filter region clipped `rimBlur`/`rimVivid` at the element's border box on `backdropTarget: 'container'` surfaces, causing outward `feDisplacementMap` sampling to return transparent pixels near the outer rim and step abruptly into an opaque rectangular inner border.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

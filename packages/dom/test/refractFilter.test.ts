@@ -526,12 +526,15 @@ test('createRefractFilterController attaches outward live-DOM rim reflection bra
     contrast: 1,
   })
   assert.equal(glassOnly().getAttribute('in'), 'refractSmooth')
+  assert.equal(filterEl.getAttribute('x'), '0%')
+  assert.equal(filterEl.getAttribute('width'), '100%')
   assert.equal(
     filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimOutward'),
     false,
   )
 
-  // Enabling rimReflection mounts the outward negative-scale reflection branch and wires glassOnly -> refractRim.
+  // Enabling rimReflection mounts the outward negative-scale reflection branch, wires glassOnly -> refractRim,
+  // and expands the SVG filter region in userSpaceOnUse so outward sampling never clips at [0..W] x [0..H].
   controller.updateFrame({
     bounds: { x: 0, y: 0, width: 200, height: 120 },
     field,
@@ -546,13 +549,37 @@ test('createRefractFilterController attaches outward live-DOM rim reflection bra
     .querySelectorAll('feDisplacementMap')
     .find((n) => n.getAttribute('result') === 'rimOutward')
   assert.ok(rimDisp, 'expected rimOutward feDisplacementMap')
+  const outwardReach = Math.abs(Number(rimDisp.getAttribute('scale')))
   assert.ok(Number(rimDisp.getAttribute('scale')) < 0, 'outward rim sampling must use negative displacement scale')
+  assert.equal(filterEl.getAttribute('filterUnits'), 'userSpaceOnUse')
+  const filterX = Number(filterEl.getAttribute('x'))
+  const filterY = Number(filterEl.getAttribute('y'))
+  const filterW = Number(filterEl.getAttribute('width'))
+  const filterH = Number(filterEl.getAttribute('height'))
+  const minMargin = Math.ceil(outwardReach * 0.5) + 15
+  assert.ok(filterX <= -minMargin && filterY <= -minMargin, `expected outset <= -${minMargin}, got (${filterX}, ${filterY})`)
+  assert.equal(filterW, 200 - 2 * filterX)
+  assert.equal(filterH, 120 - 2 * filterY)
   const rimMask = filterEl
     .querySelectorAll('feColorMatrix')
     .find((n) => n.getAttribute('result') === 'rimMask')
   assert.ok(rimMask && rimMask.getAttribute('in') === 'map')
 
-  // Disabling rimReflection detaches all 6 branch nodes and restores glassOnly -> refractSmooth.
+  // Resizing while rimReflection is active keeps the expanded userSpaceOnUse region synced to bounds.
+  controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 320, height: 180 },
+    field,
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+    rimReflection: 0.6,
+  })
+  const resizedX = Number(filterEl.getAttribute('x'))
+  assert.equal(Number(filterEl.getAttribute('width')), 320 - 2 * resizedX)
+  assert.equal(Number(filterEl.getAttribute('height')), 180 - 2 * resizedX)
+
+  // Disabling rimReflection detaches all 6 branch nodes and restores default 0%..100% filter region.
   controller.updateFrame({
     bounds: { x: 0, y: 0, width: 200, height: 120 },
     field,
@@ -563,6 +590,11 @@ test('createRefractFilterController attaches outward live-DOM rim reflection bra
     rimReflection: 0,
   })
   assert.equal(glassOnly().getAttribute('in'), 'refractSmooth')
+  assert.equal(filterEl.getAttribute('filterUnits'), 'objectBoundingBox')
+  assert.equal(filterEl.getAttribute('x'), '0%')
+  assert.equal(filterEl.getAttribute('y'), '0%')
+  assert.equal(filterEl.getAttribute('width'), '100%')
+  assert.equal(filterEl.getAttribute('height'), '100%')
   assert.equal(
     filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimOutward'),
     false,

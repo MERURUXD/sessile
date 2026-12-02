@@ -501,6 +501,7 @@ export function createRefractFilterController(
   let prevSigma = ''
   let prevMatrix = ''
   let prevScaleKey = ''
+  let prevFilterRegionKey = ''
   let disposed = false
   let mapBuilder: RefractMapBuilder | null = null
   let legibilityNodes: LegibilityNodes | null = null
@@ -563,14 +564,43 @@ export function createRefractFilterController(
     return rimReflectionNodes
   }
 
-  const syncRimReflection = (strength: number, outwardReach: number): void => {
+  const syncRimReflection = (
+    strength: number,
+    outwardReach: number,
+    boundsWidth: number,
+    boundsHeight: number,
+  ): void => {
     const active = strength > 0.001 && outwardReach > 0
     if (!active) {
       if (rimReflectionNodes?.chain[0]?.parentNode) {
         for (const node of rimReflectionNodes.chain) filterEl.removeChild(node)
         glassOnlyEl.setAttribute('in', 'refractSmooth')
       }
+      if (prevFilterRegionKey !== '') {
+        filterEl.setAttribute('filterUnits', 'objectBoundingBox')
+        filterEl.setAttribute('x', '0%')
+        filterEl.setAttribute('y', '0%')
+        filterEl.setAttribute('width', '100%')
+        filterEl.setAttribute('height', '100%')
+        prevFilterRegionKey = ''
+      }
       return
+    }
+    // Expand the filter region in userSpaceOnUse by the max outward displacement
+    // (`0.5 * outwardReach`) plus `rimBlur` (`3 * 5px` tail + DPR headroom) so `rimOutward`
+    // samples live surrounding pixels instead of clipping at `[0..W] x [0..H]` (which creates
+    // a hard rectangular inner seam on `backdropTarget: 'container'` surfaces).
+    const margin = Math.ceil(outwardReach * 0.5) + 20
+    const safeW = Math.max(0, boundsWidth)
+    const safeH = Math.max(0, boundsHeight)
+    const regionKey = `${formatSvgCoord(safeW)}:${formatSvgCoord(safeH)}:${margin}`
+    if (regionKey !== prevFilterRegionKey) {
+      filterEl.setAttribute('filterUnits', 'userSpaceOnUse')
+      filterEl.setAttribute('x', String(-margin))
+      filterEl.setAttribute('y', String(-margin))
+      filterEl.setAttribute('width', formatSvgCoord(safeW + 2 * margin))
+      filterEl.setAttribute('height', formatSvgCoord(safeH + 2 * margin))
+      prevFilterRegionKey = regionKey
     }
     const nodes = ensureRimReflectionNodes()
     if (!nodes.chain[0]!.parentNode) {
@@ -1124,7 +1154,7 @@ export function createRefractFilterController(
 
     const outwardReach =
       baseScale > 0 ? Math.max(18, Math.min(52, Math.max(baseScale * 1.25, frameBezel * 1.5))) : 0
-    syncRimReflection(rimReflection, outwardReach)
+    syncRimReflection(rimReflection, outwardReach, frame.bounds.width, frame.bounds.height)
   }
 
   const dispose = (): void => {
