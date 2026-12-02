@@ -60,6 +60,9 @@ const SWATCH_ORDER: readonly BackdropKind[] = [
   'bokeh',
   'mesh',
   'chart',
+  'grid',
+  'split',
+  'pills',
 ]
 
 const LAB_ICONS: Readonly<Record<LabId, ReactElement>> = {
