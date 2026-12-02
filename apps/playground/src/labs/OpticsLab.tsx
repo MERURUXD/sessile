@@ -386,17 +386,52 @@ export function GlobalMaterialPanel({
                 )}
               />
               {config.rimMode === 'physical' ? (
-                <SliderControl
-                  id="optics-light-angle"
-                  label={op.lightAngleLabel}
-                  value={config.lightAngle}
-                  defaultValue={DEFAULT_OPTICS_LAB_CONFIG.lightAngle}
-                  min={-180}
-                  max={180}
-                  step={5}
-                  unit="°"
-                  onChange={(v) => onUpdateConfig('lightAngle', v)}
-                />
+                <>
+                  <SliderControl
+                    id="optics-light-angle"
+                    label={op.lightAngleLabel}
+                    value={config.lightAngle}
+                    defaultValue={DEFAULT_OPTICS_LAB_CONFIG.lightAngle}
+                    min={-180}
+                    max={180}
+                    step={5}
+                    unit="°"
+                    onChange={(v) => onUpdateConfig('lightAngle', v)}
+                  />
+                  <SliderControl
+                    id="optics-back-bounce"
+                    label={op.backBounceLabel}
+                    value={config.rimBackBounce}
+                    defaultValue={DEFAULT_OPTICS_LAB_CONFIG.rimBackBounce}
+                    min={0}
+                    max={1.2}
+                    step={0.05}
+                    precision={2}
+                    onChange={(v) => onUpdateConfig('rimBackBounce', v)}
+                  />
+                  <SliderControl
+                    id="optics-caustic"
+                    label={op.causticLabel}
+                    value={config.rimCaustic}
+                    defaultValue={DEFAULT_OPTICS_LAB_CONFIG.rimCaustic}
+                    min={0}
+                    max={1}
+                    step={0.04}
+                    precision={2}
+                    onChange={(v) => onUpdateConfig('rimCaustic', v)}
+                  />
+                  <SliderControl
+                    id="optics-bezel-shine"
+                    label={op.bezelShineLabel}
+                    value={config.bezelShine}
+                    defaultValue={DEFAULT_OPTICS_LAB_CONFIG.bezelShine}
+                    min={0}
+                    max={1}
+                    step={0.04}
+                    precision={2}
+                    onChange={(v) => onUpdateConfig('bezelShine', v)}
+                  />
+                </>
               ) : null}
             </>
           ) : null}

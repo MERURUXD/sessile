@@ -320,6 +320,14 @@ function applyMaterialOverrides(
   if ('borderWidth' in overrides) merged.borderWidth = overrides.borderWidth
   if ('borderRgba' in overrides) merged.borderRgba = overrides.borderRgba
   if ('rimBottomRatio' in overrides) merged.rimBottomRatio = overrides.rimBottomRatio
+  if ('bevelProfile' in overrides) merged.bevelProfile = overrides.bevelProfile
+  if ('lightAngle' in overrides) merged.lightAngle = overrides.lightAngle
+  if ('lightElevation' in overrides) merged.lightElevation = overrides.lightElevation
+  if ('rimShade' in overrides) merged.rimShade = overrides.rimShade
+  if ('rimBackBounce' in overrides) merged.rimBackBounce = overrides.rimBackBounce
+  if ('rimCaustic' in overrides) merged.rimCaustic = overrides.rimCaustic
+  if ('bezelShine' in overrides) merged.bezelShine = overrides.bezelShine
+  if ('rimBounceRgba' in overrides) merged.rimBounceRgba = overrides.rimBounceRgba
   return merged
 }
 

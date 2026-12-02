@@ -697,6 +697,29 @@ export function interpolateOpticalMaterial(
     result.rimShade = lerp(from.rimShade ?? 0.32, to.rimShade ?? 0.32, u)
   }
 
+  if (from.rimBackBounce !== undefined || to.rimBackBounce !== undefined) {
+    result.rimBackBounce = lerp(from.rimBackBounce ?? 0.45, to.rimBackBounce ?? 0.45, u)
+  }
+
+  if (from.rimCaustic !== undefined || to.rimCaustic !== undefined) {
+    result.rimCaustic = lerp(from.rimCaustic ?? 0.28, to.rimCaustic ?? 0.28, u)
+  }
+
+  if (from.bezelShine !== undefined || to.bezelShine !== undefined) {
+    result.bezelShine = lerp(from.bezelShine ?? 0.38, to.bezelShine ?? 0.38, u)
+  }
+
+  if (from.rimBounceRgba !== undefined || to.rimBounceRgba !== undefined) {
+    const a = from.rimBounceRgba ?? [1, 1, 1, 0]
+    const b = to.rimBounceRgba ?? [1, 1, 1, 0]
+    result.rimBounceRgba = [
+      lerp(a[0], b[0], u),
+      lerp(a[1], b[1], u),
+      lerp(a[2], b[2], u),
+      lerp(a[3], b[3], u),
+    ]
+  }
+
   if (from.abbeNumber !== undefined || to.abbeNumber !== undefined) {
     // Interpolate in dispersive power (1 / V_d) so transitioning from disabled (0 / undefined)
     // to a finite Abbe number increases dispersion monotonically instead of passing through V_d -> 0.

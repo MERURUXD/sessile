@@ -797,6 +797,8 @@ test('overlayRenderer: physical 3D rim mode uploads light/bevel uniforms and sha
 
   // c2-squircle encodes bevelProfile code 4 and is handled by evalBezelHeight in GLSL.
   assert.ok(OVERLAY_FRAGMENT_SHADER.includes('if (code > 3.5)'))
+  assert.ok(OVERLAY_FRAGMENT_SHADER.includes('uniform vec4 uPhysicalOptics;'))
+  assert.ok(OVERLAY_FRAGMENT_SHADER.includes('uniform vec4 uRimBounceColor;'))
   resetUniformCalls(mock.uniformCalls)
   renderer.render(
     makeFrame([prim], {
@@ -809,11 +811,19 @@ test('overlayRenderer: physical 3D rim mode uploads light/bevel uniforms and sha
         lightAngle: 90,
         lightElevation: 30,
         rimShade: 0.4,
+        rimBackBounce: 0.65,
+        rimCaustic: 0.4,
+        bezelShine: 0.5,
+        rimBounceRgba: [0.2, 0.7, 1.0, 0.6],
       },
     }),
   )
   const c2Params = mock.uniformCalls.f4.find((c) => c.loc === 'uPhysicalParams')
+  const physOptics = mock.uniformCalls.f4.find((c) => c.loc === 'uPhysicalOptics')
+  const rimBounce = mock.uniformCalls.f4.find((c) => c.loc === 'uRimBounceColor')
   assert.deepEqual(c2Params, { loc: 'uPhysicalParams', x: 22, y: 0.9, z: 0.4, w: 4 })
+  assert.deepEqual(physOptics, { loc: 'uPhysicalOptics', x: 0.65, y: 0.4, z: 0.5, w: 0 })
+  assert.deepEqual(rimBounce, { loc: 'uRimBounceColor', x: 0.2, y: 0.7, z: 1.0, w: 0.6 })
 
   renderer.dispose()
 })

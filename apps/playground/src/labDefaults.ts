@@ -271,6 +271,9 @@ export interface OpticsLabConfig {
   rimMode: RimMode
   rimOpacity: number
   lightAngle: number
+  rimBackBounce: number
+  rimCaustic: number
+  bezelShine: number
   gapPx: number
   renderView: OpticsViewMode
   showWireframe: boolean
@@ -293,6 +296,9 @@ export const DEFAULT_OPTICS_LAB_CONFIG: OpticsLabConfig = {
   rimMode: 'directional',
   rimOpacity: 0.42,
   lightAngle: -45,
+  rimBackBounce: 0.45,
+  rimCaustic: 0.28,
+  bezelShine: 0.38,
   gapPx: 10,
   renderView: 'refract',
   showWireframe: false,
@@ -345,6 +351,9 @@ export const OPTICS_PRESETS: Readonly<Record<OpticsPresetId, Partial<OpticsLabCo
     rimMode: 'physical',
     rimOpacity: 0.58,
     lightAngle: -45,
+    rimBackBounce: 0.55,
+    rimCaustic: 0.36,
+    bezelShine: 0.48,
   },
   frost: {
     bevelPx: 18,
@@ -388,6 +397,9 @@ export function buildOpticsLabMaterial(
     lightAngle: config.lightAngle,
     lightElevation: 22,
     rimShade: theme === 'light' ? 0.34 : 0.24,
+    rimBackBounce: config.rimBackBounce,
+    rimCaustic: config.rimCaustic,
+    bezelShine: config.bezelShine,
   }
 }
 
