@@ -415,6 +415,7 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       profileLabel: 'Lens profile',
       profiles: {
         squircle: 'Squircle',
+        'c2-squircle': 'C² Squircle',
         circle: 'Circle',
         parabolic: 'Parabolic',
         lip: 'Lip',
@@ -686,6 +687,7 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       profileLabel: '镜缘截面',
       profiles: {
         squircle: '超椭圆',
+        'c2-squircle': 'C² 超椭圆',
         circle: '圆弧',
         parabolic: '抛物面',
         lip: '唇边',

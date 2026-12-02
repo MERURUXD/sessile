@@ -2,14 +2,14 @@
  * Geometric-optics 1D bezel refraction profile LUT (Snell's law + anti-caustic fold clamping).
  *
  * Precomputes 256-sample `Float32Array` lookup tables for named bezel cross-sections
- * (`squircle`, `circle`, `parabolic`, `lip`) or custom height functions, allowing per-pixel
+ * (`squircle`, `c2-squircle`, `circle`, `parabolic`, `lip`) or custom height functions, allowing per-pixel
  * displacement map rasterizers to evaluate physical ray refraction via cheap linear
  * interpolation with zero runtime dependencies or per-frame GC churn.
  *
  * SPDX-License-Identifier: MPL-2.0
  */
 
-export type RefractionProfileName = 'squircle' | 'circle' | 'parabolic' | 'lip'
+export type RefractionProfileName = 'squircle' | 'c2-squircle' | 'circle' | 'parabolic' | 'lip'
 
 export type BezelHeightProfileName = RefractionProfileName
 
@@ -79,9 +79,21 @@ const MAX_LUT_CACHE_ENTRIES = 64
 const squircleHeight: BezelHeightFn = (t) =>
   Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, 1 - t), 4)), 0.25)
 
+/**
+ * C2-continuous quartic bezel cross-section (`1 - (1 - t)^4`): finite slope at the outer rim
+ * (`f'(0) = 4`) and vanishing first and second derivatives at the plateau (`f'(1) = f''(1) = 0`),
+ * eliminating the curvature jump where circular/parabolic bezels meet the flat center.
+ */
+const c2SquircleHeight: BezelHeightFn = (t) => {
+  const u = Math.max(0, 1 - t)
+  const u2 = u * u
+  return 1 - u2 * u2
+}
+
 /** Built-in physical bezel cross-section height functions (`t = 0` outer rim, `t = 1` plateau). */
 export const BEZEL_HEIGHT_PROFILES: Readonly<Record<BezelHeightProfileName, BezelHeightFn>> = {
   squircle: squircleHeight,
+  'c2-squircle': c2SquircleHeight,
   circle: (t) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))),
   parabolic: (t) => 1 - (1 - t) * (1 - t),
   lip: (t) => squircleHeight(t) + 0.14 * Math.pow(Math.sin(Math.PI * t), 2),

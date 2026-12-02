@@ -59,6 +59,11 @@ const PROFILE_GLYPHS: Readonly<Record<RefractionProfileName, ReactElement>> = {
       <path d="M1 9 C1 2.5 5 1.5 17 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   ),
+  'c2-squircle': (
+    <svg width="16" height="10" viewBox="0 0 18 10" fill="none">
+      <path d="M1 9 C3.2 3.2 7.5 1.5 17 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  ),
   circle: (
     <svg width="16" height="10" viewBox="0 0 18 10" fill="none">
       <path d="M1 9 A9 8 0 0 1 10 1.5 L17 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -242,7 +247,7 @@ export function GlobalMaterialPanel({
                 size="sm"
                 onChange={(profileKey) => onUpdateConfig('refractionProfile', profileKey)}
                 options={(
-                  ['squircle', 'circle', 'parabolic', 'lip'] as const satisfies readonly RefractionProfileName[]
+                  ['squircle', 'c2-squircle', 'circle', 'parabolic', 'lip'] as const satisfies readonly RefractionProfileName[]
                 ).map((profileKey) => ({
                   value: profileKey,
                   label: op.profiles[profileKey],

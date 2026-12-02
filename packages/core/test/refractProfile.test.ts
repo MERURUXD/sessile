@@ -24,7 +24,7 @@ test('refractProfile: Snell law LUT matches traceBezelRay across interior bezel 
   const thicknessRatio = 1.1
   const ior = 1.5
 
-  for (const name of ['squircle', 'circle', 'parabolic', 'lip'] as const) {
+  for (const name of ['squircle', 'c2-squircle', 'circle', 'parabolic', 'lip'] as const) {
     const lut = computeRefractionProfileLut({
       profile: name,
       ior,
@@ -145,4 +145,27 @@ test('refractProfile: LRU resolver caches identical optical configs and defaults
   // Sample clamping outside [0, 1].
   assert.equal(sampleRefractionLut(sqA.displacementRatio, -0.5), sqA.displacementRatio[0])
   assert.equal(sampleRefractionLut(sqA.displacementRatio, 1.5), sqA.displacementRatio[sqA.samples - 1])
+})
+
+test('refractProfile: c2-squircle has finite rim slope and C2 curvature continuity at the plateau', () => {
+  const fn = BEZEL_HEIGHT_PROFILES['c2-squircle']
+  assert.equal(fn(0), 0)
+  assert.equal(fn(1), 1)
+  assert.equal(fn(0.5), 1 - 0.5 ** 4)
+
+  // Finite outer-rim slope f'(0) = 4 (no vertical tangent singularity).
+  const eps = 1e-4
+  const rimSlope = (fn(eps) - fn(0)) / eps
+  assert.ok(Math.abs(rimSlope - 4) < 1e-2, `expected rim slope ~4, got ${rimSlope}`)
+
+  // Vanishing first and second derivatives at the plateau t = 1 (C2 continuous with flat interior).
+  const plateauSlope = (fn(1) - fn(1 - eps)) / eps
+  const plateauCurv = (fn(1) - 2 * fn(1 - eps) + fn(1 - 2 * eps)) / (eps * eps)
+  assert.ok(Math.abs(plateauSlope) < 1e-6, `expected plateau slope ~0, got ${plateauSlope}`)
+  assert.ok(Math.abs(plateauCurv) < 1e-4, `expected plateau curvature ~0, got ${plateauCurv}`)
+
+  // Contrast with circle and parabolic, which have non-zero curvature jumps at t = 1.
+  const para = BEZEL_HEIGHT_PROFILES.parabolic
+  const paraCurv = (para(1) - 2 * para(1 - eps) + para(1 - 2 * eps)) / (eps * eps)
+  assert.ok(Math.abs(paraCurv + 2) < 1e-2)
 })

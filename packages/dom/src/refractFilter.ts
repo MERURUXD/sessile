@@ -40,7 +40,7 @@ export interface RefractFilterConfig {
   mapScale?: number
   /** Maximum encoded pixel budget for full-field Stored-PNG maps (`0` disables capping; defaults to `96_000`). */
   maxMapPixels?: number
-  /** Bezel refraction cross-section profile (`'squircle'`, `'circle'`, `'parabolic'`, `'lip'`, or custom height fn). */
+  /** Bezel refraction cross-section profile (`'squircle'`, `'c2-squircle'`, `'circle'`, `'parabolic'`, `'lip'`, or custom height fn). */
   profile?: RefractionProfileSpec
   /** Index of refraction (`1` = air, `1.5` = glass; defaults to `1.5`). */
   ior?: number

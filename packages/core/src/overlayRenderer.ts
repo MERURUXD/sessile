@@ -137,6 +137,10 @@ SdfSample sdRoundedBoxRefined(vec2 p, vec2 center, vec2 halfSize, float r) {
 
 float evalBezelHeight(float t, float code) {
   float u = clamp(1.0 - t, 0.0, 1.0);
+  if (code > 3.5) {
+    float u2 = u * u;
+    return 1.0 - u2 * u2;
+  }
   if (code > 2.5) {
     float sq = safePow(max(0.0, 1.0 - safePow(u, 4.0)), 0.25);
     float s = sin(3.14159265 * clamp(t, 0.0, 1.0));
@@ -826,7 +830,9 @@ function createOverlayProgram(gl: WebGL2RenderingContext): OverlayProgram {
             ? 2
             : material.bevelProfile === 'lip'
               ? 3
-              : 0
+              : material.bevelProfile === 'c2-squircle'
+                ? 4
+                : 0
       gl.uniform4f(
         uniforms.uPhysicalParams,
         Math.max(1, material.bevel),
