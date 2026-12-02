@@ -181,7 +181,9 @@ export interface GlassSurfaceFrame {
    *
    * The object is read on every render, including re-renders of the last frame, so passing the
    * source's live params tracks its commits. Nothing wakes a surface that is not rendering,
-   * though: a follower that rests must be re-rendered after the source commits.
+   * though: a follower that rests must be re-rendered after the source commits. Follow a source
+   * only once it has rendered: until then its driver's params are unresolved (a transparent
+   * veil and an identity table), not `null`.
    */
   legibility?: Readonly<LegibilityParams> | null
 }
