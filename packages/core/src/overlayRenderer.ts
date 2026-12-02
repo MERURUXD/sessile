@@ -315,14 +315,12 @@ void main() {
     float causticProfile = smoothstep(0.0, 0.25, t) * smoothstep(0.92, 0.18, t);
     float causticDir = max(max(-facing, 0.0), clamp(normal.y, 0.0, 1.0) * 0.65);
     float causticA = uPhysicalParams.y * causticProfile * causticDir * uPhysicalOptics.y * glassMask * uOpacity;
-    float bounceMix = clamp(uRimBounceColor.a, 0.0, 1.0);
-    float ambientRim = uPhysicalParams.y * bounceMix * 0.55 * smoothstep(0.65, 0.0, t) * (0.28 + 0.72 * max(-facing, 0.0)) * glassMask * uOpacity;
     float frontA = (uPhysicalParams.y * (highlight + bezelShine) + uRimParams.x * frontRim) * glassMask * uOpacity;
     float bounceA = (uPhysicalParams.y * uPhysicalOptics.x * bounce + uRimParams.x * backRim) * glassMask * uOpacity;
-    vec3 bounceColor = mix(vec3(1.0), uRimBounceColor.rgb, bounceMix);
-    float litSum = frontA + bounceA + ambientRim + causticA;
+    vec3 bounceColor = mix(vec3(1.0), uRimBounceColor.rgb, clamp(uRimBounceColor.a, 0.0, 1.0));
+    float litSum = frontA + bounceA + causticA;
     float totalLit = clamp(litSum, 0.0, 1.0);
-    vec3 litRgb = vec3(frontA) + bounceColor * bounceA + uRimBounceColor.rgb * ambientRim + vec3(1.0, 0.92, 0.86) * causticA;
+    vec3 litRgb = vec3(frontA) + bounceColor * bounceA + vec3(1.0, 0.92, 0.86) * causticA;
     if (litSum > 1.0) {
       litRgb *= totalLit / litSum;
     }
