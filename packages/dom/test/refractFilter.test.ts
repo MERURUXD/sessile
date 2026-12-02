@@ -494,6 +494,83 @@ test('createRefractFilterController stays continuous when interpolating between 
   controller.dispose()
 })
 
+test('createRefractFilterController attaches outward live-DOM rim reflection branch lazily and detaches cleanly', () => {
+  const doc = new MockDocument()
+  const controller = createRefractFilterController({
+    id: 'sessile-rim-reflection-test',
+    document: doc as unknown as Document,
+    bezel: 20,
+    strength: 1.35,
+    dispersion: 0,
+    rimReflection: 0,
+  })
+  controller.mount(doc.body as unknown as Element)
+
+  const svg = controller.svgElement as unknown as MockElement
+  const filterEl = svg.querySelectorAll('filter')[0]!
+  const field: GlassFieldState = {
+    blendK: 16,
+    primitives: [{ center: { x: 100, y: 60 }, size: { width: 160, height: 80 }, radius: 24 }],
+  }
+
+  const glassOnly = (): MockElement =>
+    filterEl.querySelectorAll('feComposite').find((n) => n.getAttribute('result') === 'glassOnly')!
+
+  // Disabled by default: zero rim reflection nodes attached.
+  controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field,
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+  })
+  assert.equal(glassOnly().getAttribute('in'), 'refractSmooth')
+  assert.equal(
+    filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimOutward'),
+    false,
+  )
+
+  // Enabling rimReflection mounts the outward negative-scale reflection branch and wires glassOnly -> refractRim.
+  controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field,
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+    rimReflection: 0.6,
+  })
+  assert.equal(glassOnly().getAttribute('in'), 'refractRim')
+  const rimDisp = filterEl
+    .querySelectorAll('feDisplacementMap')
+    .find((n) => n.getAttribute('result') === 'rimOutward')
+  assert.ok(rimDisp, 'expected rimOutward feDisplacementMap')
+  assert.ok(Number(rimDisp.getAttribute('scale')) < 0, 'outward rim sampling must use negative displacement scale')
+  const rimMask = filterEl
+    .querySelectorAll('feColorMatrix')
+    .find((n) => n.getAttribute('result') === 'rimMask')
+  assert.ok(rimMask && rimMask.getAttribute('in') === 'map')
+
+  // Disabling rimReflection detaches all 6 branch nodes and restores glassOnly -> refractSmooth.
+  controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field,
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+    rimReflection: 0,
+  })
+  assert.equal(glassOnly().getAttribute('in'), 'refractSmooth')
+  assert.equal(
+    filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimOutward'),
+    false,
+  )
+
+  controller.dispose()
+})
+
 test('createRefractFilterController uses nine-slice fast path on N=1 cards, skips href rewrites on resize, and falls back cleanly', () => {
   const doc = new MockDocument()
   const controller = createRefractFilterController({

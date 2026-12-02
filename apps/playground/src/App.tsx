@@ -211,6 +211,7 @@ export function App(): ReactElement {
         strength: opticsConfig.refractionStrength,
         dispersion: opticsConfig.cauchyDispersion ? 0 : opticsConfig.dispersionPx,
         abbeNumber: opticsConfig.cauchyDispersion ? opticsConfig.abbeNumber : 0,
+        rimReflection: opticsConfig.rimReflection,
         profile: opticsConfig.refractionProfile,
         ior: opticsConfig.ior,
         caustics: opticsConfig.caustics,

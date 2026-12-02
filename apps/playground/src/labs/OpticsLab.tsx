@@ -310,6 +310,17 @@ export function GlobalMaterialPanel({
                   onChange={(v) => onUpdateConfig('dispersionPx', v)}
                 />
               )}
+              <SliderControl
+                id="optics-rim-reflection"
+                label={op.rimReflectionLabel}
+                value={config.rimReflection}
+                defaultValue={DEFAULT_OPTICS_LAB_CONFIG.rimReflection}
+                min={0}
+                max={1}
+                step={0.05}
+                precision={2}
+                onChange={(v) => onUpdateConfig('rimReflection', v)}
+              />
               <SwitchControl
                 id="optics-cauchy"
                 label={op.cauchyButton}

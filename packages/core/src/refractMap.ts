@@ -223,6 +223,21 @@ function ensureSoaCapacity(needed: number): void {
   rowSy = new Float64Array(nextCap)
 }
 
+/**
+ * Encodes normalized bezel rim reflection weight into the displacement map's blue channel in
+ * `[128, 255]`: `255` at the outer rim (`t = 0`), smooth quadratic falloff to `128` at the
+ * plateau (`t >= 1`). Keeping outside/plateau at `128` preserves existing neutral RGBA contracts
+ * while letting SVG `feColorMatrix` extract an exact `[0, 1]` rim mask via
+ * `A = (255 / 127) * B - (128 / 127)`.
+ *
+ * @internal
+ */
+export function encodeRimMaskChannel(t: number): number {
+  if (t >= 1) return 128
+  const u = t <= 0 ? 1 : 1 - t
+  return 128 + Math.round(127 * u * u)
+}
+
 /** @internal */
 export function encodeStoredRgbaPngDataUrl(
   scanlines: Uint8Array,
@@ -546,11 +561,12 @@ function rasterizeSingleRectScanlines(
             rad,
             effBezel,
           )
-          const m = sampleRefractionLut(normLut, tmpCornerGeom[2] * invBezel) * localScale
+          const tCorner = tmpCornerGeom[2] * invBezel
+          const m = sampleRefractionLut(normLut, tCorner) * localScale
           const amp = clampAmp(m * 127)
           scanlines[offset++] = clampChannel(Math.round(128 - sx * tmpCornerGeom[0] * amp))
           scanlines[offset++] = clampChannel(Math.round(128 - sy * tmpCornerGeom[1] * amp))
-          scanlines[offset++] = 128
+          scanlines[offset++] = encodeRimMaskChannel(tCorner)
           scanlines[offset++] = alpha
         } else if (distIn >= effBezel) {
           scanlines[offset++] = 128
@@ -558,11 +574,12 @@ function rasterizeSingleRectScanlines(
           scanlines[offset++] = 128
           scanlines[offset++] = alpha
         } else {
-          const m = sampleRefractionLut(normLut, distIn * invBezel) * localScale
+          const tEdge = distIn * invBezel
+          const m = sampleRefractionLut(normLut, tEdge) * localScale
           const amp = clampAmp(m * 127)
           scanlines[offset++] = clampChannel(Math.round(128 - gx * amp))
           scanlines[offset++] = clampChannel(Math.round(128 - gy * amp))
-          scanlines[offset++] = 128
+          scanlines[offset++] = encodeRimMaskChannel(tEdge)
           scanlines[offset++] = alpha
         }
       }
@@ -789,11 +806,12 @@ function rasterizeDualShapeScanlines(
               winRad,
               winBezel,
             )
-            const m = sampleRefractionLut(normLut, tmpCornerGeom[2] * winInvBezel) * winScale
+            const tCorner = tmpCornerGeom[2] * winInvBezel
+            const m = sampleRefractionLut(normLut, tCorner) * winScale
             const amp = clampAmp(m * 127)
             scanlines[offset++] = clampChannel(Math.round(128 - winSx * tmpCornerGeom[0] * amp))
             scanlines[offset++] = clampChannel(Math.round(128 - winSy * tmpCornerGeom[1] * amp))
-            scanlines[offset++] = 128
+            scanlines[offset++] = encodeRimMaskChannel(tCorner)
             scanlines[offset++] = alpha
           } else if (distIn >= winBezel) {
             scanlines[offset++] = 128
@@ -801,11 +819,12 @@ function rasterizeDualShapeScanlines(
             scanlines[offset++] = 128
             scanlines[offset++] = alpha
           } else {
-            const m = sampleRefractionLut(normLut, distIn * winInvBezel) * winScale
+            const tEdge = distIn * winInvBezel
+            const m = sampleRefractionLut(normLut, tEdge) * winScale
             const amp = clampAmp(m * 127)
             scanlines[offset++] = clampChannel(Math.round(128 - gx * amp))
             scanlines[offset++] = clampChannel(Math.round(128 - gy * amp))
-            scanlines[offset++] = 128
+            scanlines[offset++] = encodeRimMaskChannel(tEdge)
             scanlines[offset++] = alpha
           }
         } else {
@@ -822,11 +841,12 @@ function rasterizeDualShapeScanlines(
             const nx = gx * invG
             const ny = gy * invG
             const blendScale = blendBezel * invSafeBezel
-            const m = sampleRefractionLut(normLut, distIn / blendBezel) * blendScale
+            const tBlend = distIn / blendBezel
+            const m = sampleRefractionLut(normLut, tBlend) * blendScale
             const amp = clampAmp(m * 127)
             scanlines[offset++] = clampChannel(Math.round(128 + nx * amp))
             scanlines[offset++] = clampChannel(Math.round(128 + ny * amp))
-            scanlines[offset++] = 128
+            scanlines[offset++] = encodeRimMaskChannel(tBlend)
             scanlines[offset++] = alpha
           }
         }
@@ -1120,11 +1140,12 @@ function rasterizeMultiShapeScanlines(
               winRad,
               winBezel,
             )
-            const m = sampleRefractionLut(normLut, tmpCornerGeom[2] * soaInvBezel[winIdx]) * winScale
+            const tCorner = tmpCornerGeom[2] * soaInvBezel[winIdx]
+            const m = sampleRefractionLut(normLut, tCorner) * winScale
             const amp = clampAmp(m * 127)
             scanlines[offset++] = clampChannel(Math.round(128 - winSx * tmpCornerGeom[0] * amp))
             scanlines[offset++] = clampChannel(Math.round(128 - rowSy[winIdx] * tmpCornerGeom[1] * amp))
-            scanlines[offset++] = 128
+            scanlines[offset++] = encodeRimMaskChannel(tCorner)
             scanlines[offset++] = alpha
           } else if (distIn >= winBezel) {
             scanlines[offset++] = 128
@@ -1132,11 +1153,12 @@ function rasterizeMultiShapeScanlines(
             scanlines[offset++] = 128
             scanlines[offset++] = alpha
           } else {
-            const m = sampleRefractionLut(normLut, distIn * soaInvBezel[winIdx]) * winScale
+            const tEdge = distIn * soaInvBezel[winIdx]
+            const m = sampleRefractionLut(normLut, tEdge) * winScale
             const amp = clampAmp(m * 127)
             scanlines[offset++] = clampChannel(Math.round(128 - accGx * amp))
             scanlines[offset++] = clampChannel(Math.round(128 - accGy * amp))
-            scanlines[offset++] = 128
+            scanlines[offset++] = encodeRimMaskChannel(tEdge)
             scanlines[offset++] = alpha
           }
         } else if (distIn >= accBezel) {
@@ -1151,11 +1173,12 @@ function rasterizeMultiShapeScanlines(
           const nx = accGx * invG
           const ny = accGy * invG
           const blendScale = accBezel * invSafeBezel
-          const m = sampleRefractionLut(normLut, distIn / accBezel) * blendScale
+          const tBlend = distIn / accBezel
+          const m = sampleRefractionLut(normLut, tBlend) * blendScale
           const amp = clampAmp(m * 127)
           scanlines[offset++] = clampChannel(Math.round(128 + nx * amp))
           scanlines[offset++] = clampChannel(Math.round(128 + ny * amp))
-          scanlines[offset++] = 128
+          scanlines[offset++] = encodeRimMaskChannel(tBlend)
           scanlines[offset++] = alpha
         }
       }

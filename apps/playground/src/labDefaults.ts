@@ -266,6 +266,7 @@ export interface OpticsLabConfig {
   dispersionPx: number
   cauchyDispersion: boolean
   abbeNumber: number
+  rimReflection: number
   saturation: number
   tintAlpha: number
   rimMode: RimMode
@@ -291,6 +292,7 @@ export const DEFAULT_OPTICS_LAB_CONFIG: OpticsLabConfig = {
   dispersionPx: 1.4,
   cauchyDispersion: false,
   abbeNumber: 28,
+  rimReflection: 0.48,
   saturation: 1.5,
   tintAlpha: 0.22,
   rimMode: 'directional',
@@ -317,6 +319,7 @@ export const OPTICS_PRESETS: Readonly<Record<OpticsPresetId, Partial<OpticsLabCo
     dispersionPx: DEFAULT_OPTICS_LAB_CONFIG.dispersionPx,
     cauchyDispersion: DEFAULT_OPTICS_LAB_CONFIG.cauchyDispersion,
     abbeNumber: DEFAULT_OPTICS_LAB_CONFIG.abbeNumber,
+    rimReflection: DEFAULT_OPTICS_LAB_CONFIG.rimReflection,
     saturation: DEFAULT_OPTICS_LAB_CONFIG.saturation,
     tintAlpha: DEFAULT_OPTICS_LAB_CONFIG.tintAlpha,
     rimMode: DEFAULT_OPTICS_LAB_CONFIG.rimMode,
@@ -331,6 +334,7 @@ export const OPTICS_PRESETS: Readonly<Record<OpticsPresetId, Partial<OpticsLabCo
     dispersionPx: 3.4,
     cauchyDispersion: true,
     abbeNumber: 16,
+    rimReflection: 0.65,
     blurPx: 0.5,
     saturation: 2.1,
     tintAlpha: 0.14,
@@ -354,6 +358,7 @@ export const OPTICS_PRESETS: Readonly<Record<OpticsPresetId, Partial<OpticsLabCo
     rimBackBounce: 0.55,
     rimCaustic: 0.36,
     bezelShine: 0.48,
+    rimReflection: 0.58,
   },
   frost: {
     bevelPx: 18,
@@ -390,6 +395,7 @@ export function buildOpticsLabMaterial(
     blur: frosted ? Math.max(config.blurPx, SHOWCASE_FROSTED_BLUR_PX) : config.blurPx,
     dispersion: config.cauchyDispersion ? 0 : config.dispersionPx,
     abbeNumber: config.cauchyDispersion ? config.abbeNumber : 0,
+    rimReflection: config.rimReflection,
     saturation: config.saturation,
     rimMode: config.rimMode,
     rimOpacity: config.rimOpacity,

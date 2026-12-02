@@ -40,6 +40,12 @@ export interface RefractFilterConfig {
    * Lower positive values disperse more strongly; `0` or `undefined` uses the linear pixel `dispersion` offset.
    */
   abbeNumber?: number
+  /**
+   * Live surrounding-backdrop rim reflection strength in `[0, 1]`. When positive, adds a GPU
+   * outward-displaced saturated reflection branch off `SourceGraphic` masked to the beveled rim
+   * (`0` or `undefined` disables the branch with zero filter cost).
+   */
+  rimReflection?: number
   /** Extra scale factor applied to computed displacement strength (defaults to `1`). */
   scaleMultiplier?: number
   /** Base resolution multiplier for Stored-PNG displacement maps (defaults to `0.5`). */
@@ -99,6 +105,15 @@ interface LegibilityNodes {
   tableRevision: number
 }
 
+interface RimReflectionNodes {
+  /** Attached in graph order right before `glassOnlyEl`. */
+  chain: Element[]
+  disp: Element
+  mask: Element
+  prevReachKey: string
+  prevMaskKey: string
+}
+
 // Rec. 709 weights replicated into RGB with alpha pinned to 1.
 const LUMINANCE_MATRIX =
   '0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 0 1'
@@ -108,6 +123,7 @@ interface NormalizedConfig {
   strength: number
   dispersion: number
   abbeNumber: number
+  rimReflection: number
   scaleMultiplier: number
   mapScale: number
   maxMapPixels: number
@@ -161,6 +177,7 @@ function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): 
     strength: 1.32,
     dispersion: 0,
     abbeNumber: 0,
+    rimReflection: 0,
     scaleMultiplier: 1,
     mapScale: 0.5,
     maxMapPixels: DEFAULT_MAX_REFRACT_MAP_PIXELS,
@@ -174,6 +191,7 @@ function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): 
     strength: normalizeNonNegativeOrDefault(input?.strength, b.strength),
     dispersion: normalizeNonNegativeOrDefault(input?.dispersion, b.dispersion),
     abbeNumber: normalizeNonNegativeOrDefault(input?.abbeNumber, b.abbeNumber),
+    rimReflection: Math.min(1, normalizeNonNegativeOrDefault(input?.rimReflection, b.rimReflection)),
     scaleMultiplier: normalizeNonNegativeOrDefault(input?.scaleMultiplier, b.scaleMultiplier),
     mapScale: normalizePositiveOrDefault(input?.mapScale, b.mapScale),
     maxMapPixels: normalizeNonNegativeOrDefault(input?.maxMapPixels, b.maxMapPixels),
@@ -484,6 +502,90 @@ export function createRefractFilterController(
   let disposed = false
   let mapBuilder: RefractMapBuilder | null = null
   let legibilityNodes: LegibilityNodes | null = null
+  let rimReflectionNodes: RimReflectionNodes | null = null
+
+  const ensureRimReflectionNodes = (): RimReflectionNodes => {
+    if (rimReflectionNodes) return rimReflectionNodes
+    const blur = createSvgEl('feGaussianBlur')
+    blur.setAttribute('in', 'SourceGraphic')
+    blur.setAttribute('stdDeviation', '5')
+    blur.setAttribute('edgeMode', 'duplicate')
+    blur.setAttribute('result', 'rimBlur')
+
+    const sat = createSvgEl('feColorMatrix')
+    sat.setAttribute('in', 'rimBlur')
+    sat.setAttribute('type', 'saturate')
+    sat.setAttribute('values', '2.1')
+    sat.setAttribute('result', 'rimVivid')
+
+    // Negative displacement scale samples outward along the bezel normal into the surrounding live DOM.
+    const disp = createSvgEl('feDisplacementMap')
+    disp.setAttribute('in', 'rimVivid')
+    disp.setAttribute('in2', 'map')
+    disp.setAttribute('xChannelSelector', 'R')
+    disp.setAttribute('yChannelSelector', 'G')
+    disp.setAttribute('scale', '0')
+    disp.setAttribute('result', 'rimOutward')
+
+    // Extracts the analytical [128, 255] rim mask encoded in map.B into alpha [0, rimReflection].
+    const mask = createSvgEl('feColorMatrix')
+    mask.setAttribute('in', 'map')
+    mask.setAttribute('type', 'matrix')
+    mask.setAttribute('values', '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0')
+    mask.setAttribute('result', 'rimMask')
+
+    const cut = createSvgEl('feComposite')
+    cut.setAttribute('in', 'rimOutward')
+    cut.setAttribute('in2', 'rimMask')
+    cut.setAttribute('operator', 'in')
+    cut.setAttribute('result', 'rimCut')
+
+    const over = createSvgEl('feComposite')
+    over.setAttribute('in', 'rimCut')
+    over.setAttribute('in2', 'refractSmooth')
+    over.setAttribute('operator', 'over')
+    over.setAttribute('result', 'refractRim')
+
+    rimReflectionNodes = {
+      chain: [blur, sat, disp, mask, cut, over],
+      disp,
+      mask,
+      prevReachKey: '',
+      prevMaskKey: '',
+    }
+    return rimReflectionNodes
+  }
+
+  const syncRimReflection = (strength: number, outwardReach: number): void => {
+    const active = strength > 0.001 && outwardReach > 0
+    if (!active) {
+      if (rimReflectionNodes?.chain[0]?.parentNode) {
+        for (const node of rimReflectionNodes.chain) filterEl.removeChild(node)
+        glassOnlyEl.setAttribute('in', 'refractSmooth')
+      }
+      return
+    }
+    const nodes = ensureRimReflectionNodes()
+    if (!nodes.chain[0]!.parentNode) {
+      for (const node of nodes.chain) filterEl.insertBefore(node, glassOnlyEl)
+      glassOnlyEl.setAttribute('in', 'refractRim')
+    }
+    const reachKey = (-outwardReach).toFixed(1)
+    if (reachKey !== nodes.prevReachKey) {
+      nodes.disp.setAttribute('scale', reachKey)
+      nodes.prevReachKey = reachKey
+    }
+    const maskKey = strength.toFixed(3)
+    if (maskKey !== nodes.prevMaskKey) {
+      const slope = ((255 / 127) * strength).toFixed(4)
+      const offset = (-(128 / 127) * strength).toFixed(4)
+      nodes.mask.setAttribute(
+        'values',
+        `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ${slope} 0 ${offset}`,
+      )
+      nodes.prevMaskKey = maskKey
+    }
+  }
 
   const createFloodPiece = (resultName: string): NineSlicePiece => {
     const element = createSvgEl('feFlood')
@@ -798,6 +900,10 @@ export function createRefractFilterController(
       frame.abbeNumber !== undefined
         ? normalizeNonNegativeOrDefault(frame.abbeNumber, config.abbeNumber)
         : config.abbeNumber
+    const rimReflection =
+      frame.rimReflection !== undefined
+        ? Math.min(1, normalizeNonNegativeOrDefault(frame.rimReflection, config.rimReflection))
+        : config.rimReflection
     const scaleMultiplier =
       frame.scaleMultiplier !== undefined
         ? normalizeNonNegativeOrDefault(frame.scaleMultiplier, config.scaleMultiplier)
@@ -1007,6 +1113,10 @@ export function createRefractFilterController(
       colorMatrixEl.setAttribute('values', matrix)
       prevMatrix = matrix
     }
+
+    const outwardReach =
+      baseScale > 0 ? Math.max(18, Math.min(52, Math.max(baseScale * 1.25, frameBezel * 1.5))) : 0
+    syncRimReflection(rimReflection, outwardReach)
   }
 
   const dispose = (): void => {
@@ -1022,6 +1132,7 @@ export function createRefractFilterController(
     stageNodes = []
     dispNodes = []
     legibilityNodes = null
+    rimReflectionNodes = null
     mapBuilder?.reset()
     mapBuilder = null
   }
