@@ -23,6 +23,16 @@ import type {
   OverlayRenderFrame,
   RendererCapabilities,
 } from './contracts.ts'
+import type { BezelHeightProfileName } from './refractProfile.ts'
+
+/** Exhaustive lookup matching `evalBezelHeight(t, code)` in `OVERLAY_FRAGMENT_SHADER`. */
+const BEVEL_PROFILE_CODES: Readonly<Record<BezelHeightProfileName, number>> = {
+  squircle: 0,
+  circle: 1,
+  parabolic: 2,
+  lip: 3,
+  'c2-squircle': 4,
+}
 
 export const OVERLAY_VERTEX_SHADER = /* glsl */ `#version 300 es
 precision highp float;
@@ -824,15 +834,7 @@ function createOverlayProgram(gl: WebGL2RenderingContext): OverlayProgram {
         isPhysicalRim ? 1 : 0,
       )
       const profileCode =
-        material.bevelProfile === 'circle'
-          ? 1
-          : material.bevelProfile === 'parabolic'
-            ? 2
-            : material.bevelProfile === 'lip'
-              ? 3
-              : material.bevelProfile === 'c2-squircle'
-                ? 4
-                : 0
+        material.bevelProfile === undefined ? 0 : (BEVEL_PROFILE_CODES[material.bevelProfile] ?? 0)
       gl.uniform4f(
         uniforms.uPhysicalParams,
         Math.max(1, material.bevel),

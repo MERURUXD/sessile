@@ -85,7 +85,7 @@ const squircleHeight: BezelHeightFn = (t) =>
  * eliminating the curvature jump where circular/parabolic bezels meet the flat center.
  */
 const c2SquircleHeight: BezelHeightFn = (t) => {
-  const u = Math.max(0, 1 - t)
+  const u = Math.min(1, Math.max(0, 1 - t))
   const u2 = u * u
   return 1 - u2 * u2
 }

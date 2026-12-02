@@ -149,8 +149,10 @@ test('refractProfile: LRU resolver caches identical optical configs and defaults
 
 test('refractProfile: c2-squircle has finite rim slope and C2 curvature continuity at the plateau', () => {
   const fn = BEZEL_HEIGHT_PROFILES['c2-squircle']
+  assert.equal(fn(-0.5), 0)
   assert.equal(fn(0), 0)
   assert.equal(fn(1), 1)
+  assert.equal(fn(1.5), 1)
   assert.equal(fn(0.5), 1 - 0.5 ** 4)
 
   // Finite outer-rim slope f'(0) = 4 (no vertical tangent singularity).
