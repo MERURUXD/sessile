@@ -22,7 +22,7 @@ import {
   type BackdropTelemetry,
 } from '@sessile/core/legibility'
 import { createRegionProbe } from '../src/backdropProbe.ts'
-import { LegibilityDriver, RISK_COMMIT_INTERVAL_MS, createGlassLegibility } from '../src/legibility.ts'
+import { LegibilityDriver, RISK_COMMIT_INTERVAL_MS, createGlassLegibility, type GlassLegibility } from '../src/legibility.ts'
 import { createRefractFilterController } from '../src/refractFilter.ts'
 import { GlassSurfaceController } from '../src/surfaceController.ts'
 import { MockDocument, type MockElement } from './mockDom.ts'
@@ -686,4 +686,153 @@ test('the controller reaches the legibility solver only through the injected sta
     if (from === './legibility.ts') assert.ok(typeOnly, statement)
   }
   assert.ok(imports.some(([, , from]) => from === './legibility.ts'))
+})
+
+function mountSurface(env: typeof CHROME_ENV, legibility: GlassLegibility | null = null, mode: 'refract' | 'solid' = 'refract') {
+  const doc = new MockDocument()
+  const container = doc.createElement('div') as unknown as MockElement
+  doc.body.appendChild(container)
+  const frames = createScheduler()
+  const spy = createMaterialSpy()
+  const controller = new GlassSurfaceController({
+    container: container as unknown as HTMLElement,
+    document: doc as unknown as Document,
+    env,
+    theme: 'dark',
+    mode,
+    overlayRenderer: spy.renderer,
+    scheduler: frames.scheduler,
+    legibility,
+  })
+  return { doc, controller, frames, spy, veil: () => controller.getElements().veil!.style }
+}
+
+/** Filter graph without the per-surface id, so two surfaces' filters compare node for node. */
+function filterGraph(doc: MockDocument): string[] {
+  const filter = descendants(doc.body, 'filter')[0]
+  if (!filter) return []
+  const out: string[] = []
+  const walk = (node: MockElement, depth: number) => {
+    const attrs = [...node.attributes].filter(([k]) => k !== 'id').map(([k, v]) => `${k}=${v}`)
+    out.push(`${depth}:${node.tagName} ${attrs.join(' ')}`)
+    for (const child of node.childNodes) walk(child, depth + 1)
+  }
+  walk(filter, 0)
+  return out
+}
+
+/** Counts every driver entry point, so tests can prove a followed frame never reaches it. */
+function countingDriver() {
+  const inner = new LegibilityDriver({ foreground: WHITE, tier: 'legible' })
+  const calls = { sample: 0, resolve: 0, advance: 0 }
+  const driver: GlassLegibility = {
+    get params() { return inner.params },
+    get probe() { return inner.probe },
+    get settled() { return inner.settled },
+    setTelemetry: (t) => inner.setTelemetry(t),
+    sample: (...args) => { calls.sample++; inner.sample(...args) },
+    advance: (dt, now) => { calls.advance++; return inner.advance(dt, now) },
+    resolve: (veil) => { calls.resolve++; return inner.resolve(veil) },
+  }
+  return { driver, calls }
+}
+
+function resolvedSource(env: typeof CHROME_ENV, telemetry: BackdropTelemetry) {
+  const source = setup(env, SINGLE)
+  source.controller.setBackdropTelemetry(telemetry)
+  source.frames.run(600)
+  return source
+}
+
+test('a followed frame paints the source surface response without a driver of its own', () => {
+  const source = resolvedSource(CHROME_ENV, BRIGHT)
+  const params = source.controller.getLegibilityParams()!
+  const follower = mountSurface(CHROME_ENV)
+  follower.controller.render({ field: SINGLE, legibility: params })
+
+  assert.ok(fanOut(filterOf(follower.doc))['legible'], 'precondition: the stage is attached')
+  assert.deepEqual(filterGraph(follower.doc), filterGraph(source.doc), 'same table, blur, saturation and lens scale')
+  assert.equal(follower.veil().background, source.controller.getElements().veil!.style.background)
+  assert.deepEqual(follower.spy.materials.at(-1), source.spy.materials.at(-1), 'same edge compensation')
+  assert.equal(follower.frames.pending.size, 0, 'no smoothing loop starts')
+  assert.equal(follower.controller.getLegibilityParams(), params, 'a follower can be followed in turn')
+
+  // The params object is live: re-rendering picks up what the source committed since.
+  source.controller.setBackdropTelemetry(CALM)
+  source.frames.run(600)
+  follower.controller.render({ field: SINGLE, legibility: params })
+  assert.deepEqual(filterGraph(follower.doc), filterGraph(source.doc))
+  assert.equal(follower.veil().background, source.controller.getElements().veil!.style.background)
+  assert.equal(follower.frames.pending.size, 0)
+})
+
+test('a followed frame reproduces the fallback film and correction stage', () => {
+  const source = resolvedSource(SAFARI_ENV, BRIGHT)
+  const follower = mountSurface(SAFARI_ENV)
+  follower.controller.render({ field: SINGLE, legibility: source.controller.getLegibilityParams() })
+  const sourceVeil = source.controller.getElements().veil!.style
+
+  assert.match(sourceVeil.backdropFilter, /brightness\(/, 'precondition: the correction stage is present')
+  assert.equal(follower.veil().backdropFilter, sourceVeil.backdropFilter)
+  assert.equal(follower.veil().background, sourceVeil.background)
+  assert.deepEqual(follower.spy.materials.at(-1), source.spy.materials.at(-1))
+})
+
+test('frame legibility overrides the attached driver without sampling, resolving or ticking it', () => {
+  const params = resolvedSource(CHROME_ENV, BRIGHT).controller.getLegibilityParams()!
+  const plain = mountSurface(CHROME_ENV)
+  plain.controller.render({ field: SINGLE })
+  const { driver, calls } = countingDriver()
+  const surface = mountSurface(CHROME_ENV, driver)
+
+  surface.controller.render({ field: SINGLE, legibility: params })
+  surface.controller.setBackdropTelemetry(CALM)
+  surface.frames.run(60)
+  assert.deepEqual(calls, { sample: 0, resolve: 0, advance: 0 })
+  assert.equal(surface.frames.pending.size, 0)
+  assert.equal(surface.controller.getLegibilityParams(), params)
+
+  // `undefined` hands the frame back to the driver.
+  surface.controller.render({ field: SINGLE })
+  assert.deepEqual([calls.sample, calls.resolve], [1, 1])
+  assert.ok(surface.frames.pending.size > 0, 'the driver smooths again')
+  assert.equal(surface.controller.getLegibilityParams(), driver.params)
+
+  // `null` switches legibility off for the frame, and a loop already running stops on its next tick.
+  surface.controller.render({ field: SINGLE, legibility: null })
+  const advanced = calls.advance
+  surface.frames.run(60)
+  assert.equal(calls.advance, advanced, 'the driver is not advanced')
+  assert.equal(surface.frames.pending.size, 0)
+  assert.equal(surface.veil().background, plain.veil().background)
+  assert.deepEqual(filterGraph(surface.doc), filterGraph(plain.doc), 'no legibility stage')
+  assert.deepEqual(surface.spy.materials.at(-1), plain.spy.materials.at(-1))
+  assert.equal(surface.controller.getLegibilityParams(), null)
+})
+
+test('a followed frame keeps unparseable veil overrides verbatim and ignores literal ones', () => {
+  const source = resolvedSource(CHROME_ENV, BRIGHT)
+  const params = source.controller.getLegibilityParams()!
+  const sourceTint = source.controller.getElements().veil!.style.background
+  const follower = mountSurface(CHROME_ENV, createGlassLegibility({ foreground: WHITE, tier: 'legible' }))
+
+  // A gradient from an earlier driver frame must not leak into a followed frame without it.
+  follower.controller.render({ field: SINGLE, refractTintBackground: 'linear-gradient(red, blue)' })
+  follower.controller.render({ field: SINGLE, legibility: params })
+  assert.equal(follower.veil().background, sourceTint)
+
+  follower.controller.render({ field: SINGLE, legibility: params, refractTintBackground: 'linear-gradient(red, blue)' })
+  assert.equal(follower.veil().background, 'linear-gradient(red, blue)')
+  follower.controller.render({ field: SINGLE, legibility: params, refractTintBackground: 'rgba(10, 20, 30, 0.5)' })
+  assert.equal(follower.veil().background, sourceTint, 'the source already composited its film onto its base tint')
+})
+
+test('solid mode ignores frame legibility', () => {
+  const params = resolvedSource(CHROME_ENV, BRIGHT).controller.getLegibilityParams()!
+  const plain = mountSurface(CHROME_ENV, null, 'solid')
+  plain.controller.render({ field: SINGLE })
+  const follower = mountSurface(CHROME_ENV, null, 'solid')
+  follower.controller.render({ field: SINGLE, legibility: params })
+  assert.equal(follower.veil().background, plain.veil().background)
+  assert.deepEqual(follower.spy.materials.at(-1), plain.spy.materials.at(-1))
 })

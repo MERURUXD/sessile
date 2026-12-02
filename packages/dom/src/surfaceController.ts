@@ -161,10 +161,31 @@ export interface GlassSurfaceFrame {
    * Veil background overrides. While legibility is active, an `rgb()` / `rgba()` /
    * `color(srgb)` value with literal channels gets the film composited onto it; anything else
    * (hex, gradients, `var()`, percentage `color(srgb)` channels) is kept verbatim without film, and the contrast bound falls back to `material.tintRgba`.
+   * With `frame.legibility`, the film was composited by the source surface instead: literal
+   * colors are ignored in favor of `veilRgba`, and anything else is still kept verbatim.
    */
   frostedBackground?: string
   refractTintBackground?: string
   refraction?: Partial<RefractFilterConfig>
+  /**
+   * A legibility response another surface already resolved, applied as is for this frame:
+   * usually `getLegibilityParams()` of the resting surface a morph layer hands off to, so both
+   * paint the same film, filter table and edge compensation instead of smoothing apart.
+   *
+   * - `undefined` (default): the driver from `setLegibility`, if any, samples and resolves.
+   * - `null`: legibility is off for this frame, even with a driver attached.
+   * - params: the driver is neither sampled, resolved nor ticked while such frames render. The
+   *   veil paints `veilRgba` verbatim (the source's base tint with its film), while
+   *   `blurBoostPx`, `saturationScale` and `refractionScale` scale this frame's own material
+   *   and lens. Solid mode ignores it, as it ignores a driver.
+   *
+   * The object is read on every render, including re-renders of the last frame, so passing the
+   * source's live params tracks its commits. Nothing wakes a surface that is not rendering,
+   * though: a follower that rests must be re-rendered after the source commits. Follow a source
+   * only once it has rendered: until then its driver's params are unresolved (a transparent
+   * veil and an identity table), not `null`.
+   */
+  legibility?: Readonly<LegibilityParams> | null
 }
 
 export type SurfaceFrameProducer = (
@@ -875,10 +896,16 @@ export class GlassSurfaceController {
     const refractTarget = this.backdropHost ?? this.refractBackdropEl
     const refractPath = this.effectiveMode === 'refract' && Boolean(contourPath && refractTarget)
 
-    const legibility =
-      this.effectiveMode === 'solid' || !this.legibility
-        ? null
-        : this.legibility.resolve(this.sampleLegibility(this.legibility, frame, material, refractPath))
+    const followed = frame.legibility
+    let legibility: Readonly<LegibilityParams> | null = null
+    if (this.effectiveMode === 'solid') {
+      // Solid paints an opaque tint, so there is no backdrop to keep legible.
+    } else if (followed !== undefined) {
+      if (followed) this.resolveBaseVeil(frame, material, refractPath)
+      legibility = followed
+    } else if (this.legibility) {
+      legibility = this.legibility.resolve(this.sampleLegibility(this.legibility, frame, material, refractPath))
+    }
     const blurSigma = activeBlur + (legibility?.blurBoostPx ?? 0)
     const saturation = material.saturation * (legibility?.saturationScale ?? 1)
 
@@ -988,7 +1015,7 @@ export class GlassSurfaceController {
       })
     }
 
-    if (this.legibility && !this.legibility.settled) {
+    if (followed === undefined && this.legibility && !this.legibility.settled) {
       this.wakeLegibility()
     }
   }
@@ -999,7 +1026,7 @@ export class GlassSurfaceController {
     material: OpticalMaterial,
     veilOptics: BackdropVeilOptics,
     frame: GlassSurfaceFrame,
-    legibility: LegibilityParams | null,
+    legibility: Readonly<LegibilityParams> | null,
   ): void {
     this.hideRefractBackdrop()
     if (!this.veilEl && !this.backdropHost) return
@@ -1029,6 +1056,26 @@ export class GlassSurfaceController {
     material: OpticalMaterial,
     refractPath: boolean,
   ): Float32Array {
+    const baseVeil = this.resolveBaseVeil(frame, material, refractPath)
+    if (this.samplingEnabled) {
+      let originX = 0
+      let originY = 0
+      if (this.positioning === 'absolute' && this.container && driver.probe) {
+        // Absolute layers live in the container's scrolled padding box.
+        const box = this.container.getBoundingClientRect()
+        originX = box.left + this.container.clientLeft - this.container.scrollLeft
+        originY = box.top + this.container.clientTop - this.container.scrollTop
+      }
+      driver.sample(frame.field, originX, originY, baseVeil, frame.veilOptics, material.saturation)
+    }
+    return baseVeil
+  }
+
+  /**
+   * Parses the active veil override into the base veil the film composites onto, and records an
+   * override that cannot carry the film so the tint sites keep it verbatim this frame.
+   */
+  private resolveBaseVeil(frame: GlassSurfaceFrame, material: OpticalMaterial, refractPath: boolean): Float32Array {
     const override = refractPath ? frame.refractTintBackground : frame.frostedBackground
     const baseVeil = this.baseVeilRgba
     this.opaqueVeilOverride = null
@@ -1046,18 +1093,6 @@ export class GlassSurfaceController {
       baseVeil.set(material.tintRgba)
       this.opaqueVeilOverride = override
     }
-
-    if (this.samplingEnabled) {
-      let originX = 0
-      let originY = 0
-      if (this.positioning === 'absolute' && this.container && driver.probe) {
-        // Absolute layers live in the container's scrolled padding box.
-        const box = this.container.getBoundingClientRect()
-        originX = box.left + this.container.clientLeft - this.container.scrollLeft
-        originY = box.top + this.container.clientTop - this.container.scrollTop
-      }
-      driver.sample(frame.field, originX, originY, baseVeil, frame.veilOptics, material.saturation)
-    }
     return baseVeil
   }
 
@@ -1066,6 +1101,7 @@ export class GlassSurfaceController {
    * `createGlassLegibility` from `@sessile/dom/legibility`, one per surface. The glass yields:
    * per-pixel compression in the Route B3 filter on Chromium, film plus affine
    * brightness/contrast on the `backdrop-filter` fallback, and alpha-only edge compensation.
+   * A frame that sets `GlassSurfaceFrame.legibility` overrides the driver for as long as it renders.
    */
   setLegibility(legibility: GlassLegibility | null): void {
     if (this.disposed) return
@@ -1081,8 +1117,14 @@ export class GlassSurfaceController {
     }
   }
 
-  /** Latest resolved legibility response (live object, read-only), or `null` when disabled. */
+  /**
+   * Latest resolved legibility response (live object, read-only), or `null` when disabled.
+   * While the last rendered frame sets `frame.legibility`, returns that instead, so a surface
+   * following another can itself be followed.
+   */
   getLegibilityParams(): Readonly<LegibilityParams> | null {
+    const followed = this.lastRenderedFrame?.legibility
+    if (followed !== undefined) return followed
     return this.legibility?.params ?? null
   }
 
@@ -1099,7 +1141,9 @@ export class GlassSurfaceController {
    */
   private onBackdropInvalidated(): void {
     const frame = this.lastRenderedFrame
-    if (this.disposed || !this.legibility || !frame || this.effectiveMode === 'solid') return
+    if (this.disposed || !this.legibility || !frame || frame.legibility !== undefined || this.effectiveMode === 'solid') {
+      return
+    }
     const material =
       frame.material ??
       this.defaultMaterial ??
@@ -1114,7 +1158,8 @@ export class GlassSurfaceController {
       (dtSec, nowMs) => {
         const driver = this.legibility
         const frame = this.lastRenderedFrame
-        if (this.disposed || !driver || !frame) return false
+        // A frame carrying its own params no longer reads the driver, so smoothing it is moot.
+        if (this.disposed || !driver || !frame || frame.legibility !== undefined) return false
         // A host that renders every frame commits through its own `render`; only re-render a
         // static surface, and without re-reading layout through the probe. A commit deferred to
         // such a render keeps the loop alive one more tick in case that render never comes.
