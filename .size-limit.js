@@ -33,7 +33,7 @@ export default [
   ),
   entry('@sessile/dom/legibility', 'packages/dom/src/entries/legibility.ts', '4.2 kB'),
   entry('@sessile/react', 'packages/react/src/index.ts', '3.2 kB'),
-  entry('@sessile/react/experimental', 'packages/react/src/entries/experimental.ts', '30.8 kB'),
+  entry('@sessile/react/experimental', 'packages/react/src/entries/experimental.ts', '31 kB'),
   entry('@sessile/presets', 'packages/presets/src/index.ts', '6.1 kB'),
   entry('@sessile/presets/experimental', 'packages/presets/src/entries/experimental.ts', '5.1 kB'),
 ]

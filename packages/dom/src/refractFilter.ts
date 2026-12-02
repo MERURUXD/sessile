@@ -202,23 +202,25 @@ function normalizeRimReflectionSource(
 /**
  * Largest `feDisplacementMap` scale an inward rim sample may use. Map channels sit in `[0, 1]`
  * around 0.5, so a sample moves at most `scale / 2`; capping the scale at the shape's thinner side
- * keeps every sample on its own side of the midline. A field whose extra primitives are absorbed
- * uses the dominant shape, so a morph's last frame reaches exactly as far as the resting surface.
+ * keeps every sample on its own side of the midline. One scale serves the whole field, so separate
+ * primitives are limited by the thinnest, whose midline is closest to its rim. A field whose extra
+ * primitives are absorbed uses the dominant shape instead, so a morph's last frame reaches exactly
+ * as far as the resting surface.
  */
 function resolveInwardRimReachCap(field: GlassFieldState, bezel: number, bounds: Rect): number {
   const dominant = findShapeDominantPrimitive(field, bezel)
-  let thickness = 0
+  let thickness = Number.POSITIVE_INFINITY
   if (dominant) {
     thickness = Math.min(dominant.size.width, dominant.size.height)
   } else {
     for (let i = 0; i < field.primitives.length; i++) {
       const p = field.primitives[i]!
       if (p.size.width > MIN_ACTIVE_SIZE && p.size.height > MIN_ACTIVE_SIZE) {
-        thickness = Math.max(thickness, Math.min(p.size.width, p.size.height))
+        thickness = Math.min(thickness, p.size.width, p.size.height)
       }
     }
   }
-  return Math.max(0, Math.min(thickness, bounds.width, bounds.height))
+  return Number.isFinite(thickness) ? Math.max(0, Math.min(thickness, bounds.width, bounds.height)) : 0
 }
 
 function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): NormalizedConfig {

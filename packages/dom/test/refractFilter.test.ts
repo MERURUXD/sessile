@@ -719,6 +719,28 @@ test('inside rim reflection never reaches past the midline of a small control', 
   }
 })
 
+test('separate primitives limit the inward rim reach by the thinnest one', () => {
+  // One displacement scale serves the whole field, so a 12px control beside a 100px one must
+  // not sample past its own 6px midline just because the larger one could reach further.
+  const mixed = rimHarness({ id: 'rim-mixed', bezel: 20, rimReflection: 0.5, rimReflectionSource: 'inside' })
+  mixed.controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 240, height: 120 },
+    field: {
+      blendK: 8,
+      primitives: [
+        { center: { x: 20, y: 60 }, size: { width: 12, height: 12 }, radius: 6 },
+        { center: { x: 170, y: 60 }, size: { width: 100, height: 100 }, radius: 50 },
+      ],
+    },
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+  })
+  assert.equal(mixed.rimScale(), 12)
+  mixed.controller.dispose()
+})
+
 test('an absorbed droplet does not shorten the inward rim reach of its panel', () => {
   // The last opening frame of a popover still carries its droplet inside the panel; the cap must
   // come from the panel, or the morph layer reflects less than the resting surface it hands off to.
