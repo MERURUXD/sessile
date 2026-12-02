@@ -8,7 +8,16 @@
  */
 
 import type { GlassFieldState, GlassPrimitive, Point } from './contracts.ts'
-import { createPreparedField, evaluateFieldDistance, prepareField, type PreparedField } from './sdf.ts'
+import {
+  computeMaxSminDilationFactor,
+  createPreparedField,
+  evaluateFieldDistance,
+  findShapeDominantPrimitive,
+  prepareField,
+  type PreparedField,
+} from './sdf.ts'
+
+export { computeMaxSminDilationFactor }
 
 const MAX_GRID_STEPS = 128
 const MIN_GRID_STEPS = 24
@@ -90,22 +99,6 @@ function packClusterPreparedField(
   dst.count = writeIdx
   dst.blendK = prepared.blendK
   return dst
-}
-
-/**
- * Computes the tight upper bound `u_n` on cumulative quadratic `smin` outward dilation
- * (in multiples of `blendK`) for `count` primitives via the recurrence
- * `u_1 = 0`, `u_{n+1} = (1 + u_n)^2 / 4 < 1`.
- */
-export function computeMaxSminDilationFactor(count: number): number {
-  if (count <= 1) {
-    return 0
-  }
-  let u = 0
-  for (let i = 1; i < count; i++) {
-    u = ((1 + u) * (1 + u)) * 0.25
-  }
-  return u
 }
 
 const ZERO_POINT: Point = { x: 0, y: 0 }
@@ -223,15 +216,12 @@ export function extractFieldContourPath(
     return ''
   }
 
-  if (activeCount === 1) {
-    const primitives = field.primitives
-    for (let i = 0; i < primitives.length; i++) {
-      const p = primitives[i]!
-      if (isActivePrimitive(p)) {
-        return formatRoundedRectPath(p, offset)
-      }
+  if (activeCount <= 2) {
+    // One primitive, or one whose partner is absorbed too deep to blend: exact analytic outline.
+    const dominant = findShapeDominantPrimitive(field)
+    if (dominant) {
+      return formatRoundedRectPath(dominant, offset)
     }
-    return ''
   }
 
   const blendK = field.blendK

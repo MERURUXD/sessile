@@ -21,6 +21,7 @@ import {
   supportsSvgBackdropRefraction,
   type GlassSurfaceController,
   type GlassSurfaceFrame,
+  type RefractFilterConfig,
   type SurfaceRenderMode,
 } from '@sessile/dom'
 import { resetCapabilityCache } from '@sessile/dom/internal'
@@ -46,6 +47,7 @@ export interface MountOptions {
   nineSlice?: boolean
   overlay?: 'none' | 'dedicated' | 'shared'
   material?: Partial<OpticalMaterial>
+  refraction?: Partial<RefractFilterConfig>
   /** Renders onto the container itself; the container is placed and rounded as `box`. */
   container?: BoxSpec
   disableRefractOnReducedMotion?: boolean
@@ -54,6 +56,9 @@ export interface MountOptions {
 export interface RenderOptions {
   blendK?: number
   opacity?: number
+  refractBounds?: { x: number; y: number; width: number; height: number }
+  /** Defaults to 1; pass `window.devicePixelRatio` to exercise device-pixel alignment. */
+  dpr?: number
 }
 
 export interface LayerInfo {
@@ -220,7 +225,8 @@ const harness = {
       mode: options.mode ?? 'refract',
       theme: 'light',
       material: { ...DEFAULT_OPTICAL_MATERIALS.light.crisp, ...CLEAR_LENS, ...options.material },
-      refraction: options.nineSlice === undefined ? undefined : { nineSlice: options.nineSlice },
+      refraction:
+        options.nineSlice === undefined ? options.refraction : { ...options.refraction, nineSlice: options.nineSlice },
       disableRefractOnReducedMotion: options.disableRefractOnReducedMotion,
       backdropTarget: box ? 'container' : 'layers',
       elements: overlay === 'none' ? { overlayCanvas: null } : undefined,
@@ -236,7 +242,8 @@ const harness = {
     const frame: GlassSurfaceFrame = {
       field: buildField(primitives, options.blendK),
       opacity: options.opacity ?? 1,
-      dpr: 1,
+      refractBounds: options.refractBounds,
+      dpr: options.dpr ?? 1,
     }
     controller.render(frame)
     await nextFrames(2)

@@ -2,6 +2,16 @@
 
 All notable changes to the published `@sessile/*` packages (`@sessile/core`, `@sessile/dom`, `@sessile/presets`, `@sessile/react`) are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Glass Shape Bounds and Absorbed Primitives (`@sessile/core`)**: Added `computeFieldShapeBounds`, a tight box around a field's zero isosurface that extends past the primitives' union only by the `smin` bulge that can actually reach a side (`(k - gap)^2 / 4k` for two primitives), and `findShapeDominantPrimitive`, which recognizes a primitive absorbed so deep inside another that `smin` never blends within the shape or a given edge band. An absorbed primitive now yields the outer rect's analytic contour.
+
+### Fixed
+
+- **Morph-to-Rest Edge Pop (`@sessile/dom`)**: The last frame of a morph and the resting `backdropTarget: 'container'` surface now sample and encode identical pixels. Chromium only supplies backdrop pixels inside the sampling element's own box, so rim reflection, dispersion and edge antialiasing depend on where that box ends; the Route B3 layer used to pad the shape by `blendK + 6` px (34 px on a popover's last opening frame, whose droplet is still merged inside the panel) and round to whole pixels, while the resting container samples exactly its border box. `computeClampedRefractBounds` now returns the unrounded shape box, a single-rect field (including an absorbed droplet) renders its refract layer on exactly that box, and the filter encodes an absorbed droplet with the same nine-slice lens as the panel alone. Fields of separate shapes still snap to the device and texel grid so stationary droplets do not shimmer while another is dragged. A real-Chromium spec pins both at device scales 1, 1.25 and 1.5.
+
 ## [0.5.1] - 2026-12-02
 
 ### Fixed

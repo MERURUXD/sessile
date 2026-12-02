@@ -10,7 +10,7 @@
  * SPDX-License-Identifier: MPL-2.0
  */
 
-import { type GlassFieldState, type GlassPrimitive, type Rect } from '@sessile/core'
+import { findShapeDominantPrimitive, type GlassFieldState, type Rect } from '@sessile/core'
 import {
   DEFAULT_REFRACTION_IOR,
   buildColorOpticsMatrix,
@@ -335,21 +335,6 @@ function resolveAlignedFullMap(
 
 function formatSvgCoord(v: number): string {
   return Math.abs(v - Math.round(v)) < 1e-4 ? String(Math.round(v)) : v.toFixed(3)
-}
-
-function findSingleActivePrimitive(field: GlassFieldState): GlassPrimitive | null {
-  let single: GlassPrimitive | null = null
-  const primitives = field.primitives
-  for (let i = 0; i < primitives.length; i++) {
-    const p = primitives[i]!
-    if (p.size.width > MIN_ACTIVE_SIZE && p.size.height > MIN_ACTIVE_SIZE) {
-      if (single !== null) {
-        return null
-      }
-      single = p
-    }
-  }
-  return single
 }
 
 function setElementRect(el: Element, x: number, y: number, w: number, h: number): void {
@@ -969,7 +954,8 @@ export function createRefractFilterController(
     let usedNineSlice = false
 
     if (nineSlice) {
-      const single = findSingleActivePrimitive(frame.field)
+      // An absorbed primitive that cannot reach the bezel band encodes like the outer rect alone.
+      const single = findShapeDominantPrimitive(frame.field, frameBezel)
       if (
         single &&
         single.size.width >= MIN_NINE_SLICE_DIM &&

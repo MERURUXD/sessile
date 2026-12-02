@@ -164,7 +164,8 @@ test('GlassSurfaceController places live content between veil and overlayCanvas 
   assert.equal(spy.renders.length, 1)
 
   const expectedBounds = computeAutoSurfaceBounds(SAMPLE_FIELD, material)
-  const expectedRefractBounds = computeClampedRefractBounds(SAMPLE_FIELD, expectedBounds)
+  // Two blended droplets: snapped to the half-resolution map's 2px texel pitch (DPR 1).
+  const expectedRefractBounds = computeClampedRefractBounds(SAMPLE_FIELD, expectedBounds, 2)
   assert.equal(refractEl.style.width, `${expectedRefractBounds.width}px`)
   assert.equal(refractEl.style.height, `${expectedRefractBounds.height}px`)
   assert.equal(spy.renders[0]!.viewportWidth, expectedBounds.width)
@@ -473,5 +474,34 @@ test('GlassSurfaceController aligns surface and refract bounds to fractional DPR
     }
   }
 
+  controller.dispose()
+})
+
+test('GlassSurfaceController samples a single-rect field exactly on its shape at fractional DPR', () => {
+  // Hand-off parity with a resting container: no margin and no snapping, even where the
+  // multi-droplet path above snaps to the device quantum.
+  const doc = new MockDocument()
+  const container = doc.createElement('div') as unknown as MockElement
+  doc.body.appendChild(container)
+  const controller = new GlassSurfaceController({
+    container: container as unknown as HTMLElement,
+    document: doc as unknown as Document,
+    env: CHROME_ENV,
+    theme: 'light',
+    mode: 'refract',
+    overlayRenderer: createSpyOverlayRenderer().renderer,
+  })
+  const refractEl = controller.getElements().refractBackdrop as unknown as MockElement
+  const panel = { center: { x: 200.25, y: 150.75 }, size: { width: 240.5, height: 120.5 }, radius: 22 }
+  for (const droplet of [null, { center: { x: 150, y: 150 }, size: { width: 9, height: 9 }, radius: 4.5 }]) {
+    controller.render({
+      dpr: 1.25,
+      material: DEFAULT_OPTICAL_MATERIALS.light.frosted,
+      field: { blendK: 28, primitives: droplet ? [panel, droplet] : [panel] },
+    })
+    assert.equal(refractEl.style.transform, 'translate3d(80px, 90.5px, 0)')
+    assert.equal(refractEl.style.width, '240.5px')
+    assert.equal(refractEl.style.height, '120.5px')
+  }
   controller.dispose()
 })
