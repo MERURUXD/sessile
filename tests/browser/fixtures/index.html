@@ -25,6 +25,16 @@
       body[data-backdrop='flat'] #backdrop {
         background: #7a8a9a;
       }
+      /*
+       * Three zones around the 320x200 pane at (240, 200): red outside it, a 12px neutral band
+       * along its edge and blue further in, so a rim reflection shows which side it sampled.
+       */
+      body[data-backdrop='zones'] #backdrop {
+        background:
+          linear-gradient(#1f5ae0, #1f5ae0) 252px 212px / 296px 176px no-repeat,
+          linear-gradient(#8a8a8a, #8a8a8a) 240px 200px / 320px 200px no-repeat,
+          #e0301f;
+      }
       #stage {
         position: absolute;
         inset: 0;

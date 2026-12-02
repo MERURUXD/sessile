@@ -27,6 +27,7 @@ import {
   createFrameLoop,
   observeElementResize,
   type FrameLoop,
+  type RimReflectionSource,
   type SurfaceRenderMode,
 } from '@sessile/dom'
 import { createGlassLegibility, createRegionProbe, type RegionProbe } from '@sessile/dom/legibility'
@@ -51,6 +52,7 @@ import {
   createCoverWallNodes,
   type GlobalGlassMaterial,
 } from '../labDefaults.ts'
+import { StaticRimChips } from './StaticRimChips.tsx'
 
 export interface CoverWallLabProps {
   theme: ThemeMode
@@ -134,6 +136,7 @@ export function CoverWallLab({
 
   const [tier, setTier] = useState<TierChoice>('regular')
   const [foregroundChoice, setForegroundChoice] = useState<ForegroundChoice>('auto')
+  const [rimSource, setRimSource] = useState<RimReflectionSource>('inside')
   const polarity: ForegroundPolarity =
     foregroundChoice === 'auto' ? (theme === 'dark' ? 'light' : 'dark') : foregroundChoice
   const foreground = useMemo(() => hexToRgb(FOREGROUND_INK[polarity]), [polarity])
@@ -420,6 +423,14 @@ export function CoverWallLab({
             {cw.dropLabel}
           </div>
         </GlassField>
+
+        <StaticRimChips
+          theme={theme}
+          glass={glass}
+          source={rimSource}
+          ink={ink}
+          caption={cw.rimChipsCaption}
+        />
       </div>
 
       {showScenePanel ? (
@@ -463,6 +474,19 @@ export function CoverWallLab({
                 { value: 'dark', label: cw.foregrounds.dark },
               ]}
             />
+          </ControlSection>
+
+          <ControlSection title={cw.sectionRimSource}>
+            <SegmentedControl<RimReflectionSource>
+              ariaLabel={cw.sectionRimSource}
+              value={rimSource}
+              onChange={setRimSource}
+              options={[
+                { value: 'outside', label: cw.rimSources.outside },
+                { value: 'inside', label: cw.rimSources.inside },
+              ]}
+            />
+            <p className="pg-panel-note">{cw.rimSourceHint}</p>
           </ControlSection>
 
           <TelemetryGrid>

@@ -74,7 +74,11 @@ async function capture(page: Page, options: MountOptions, primitives: PrimitiveS
   return shot
 }
 
-function morphFrame(page: Page, material: MountOptions['material']): Promise<Image> {
+function morphFrame(
+  page: Page,
+  material: MountOptions['material'],
+  refraction: MountOptions['refraction'] = LENS,
+): Promise<Image> {
   const panel: PrimitiveSpec = {
     x: PANEL.x + PANEL.width / 2,
     y: PANEL.y + PANEL.height / 2,
@@ -89,10 +93,14 @@ function morphFrame(page: Page, material: MountOptions['material']): Promise<Ima
     height: DROPLET.height,
     radius: DROPLET.radius,
   }
-  return capture(page, { mode: 'refract', material, refraction: LENS }, [panel, droplet], BLEND_K)
+  return capture(page, { mode: 'refract', material, refraction }, [panel, droplet], BLEND_K)
 }
 
-function restingPanel(page: Page, material: MountOptions['material']): Promise<Image> {
+function restingPanel(
+  page: Page,
+  material: MountOptions['material'],
+  refraction: MountOptions['refraction'] = LENS,
+): Promise<Image> {
   // Container fields are in the container's own padding box.
   const local: PrimitiveSpec = {
     x: PANEL.width / 2,
@@ -101,7 +109,7 @@ function restingPanel(page: Page, material: MountOptions['material']): Promise<I
     height: PANEL.height,
     radius: PANEL.radius,
   }
-  return capture(page, { mode: 'refract', container: PANEL, material, refraction: LENS }, [local])
+  return capture(page, { mode: 'refract', container: PANEL, material, refraction }, [local])
 }
 
 /** A white-text response under a bright, busy backdrop: film, table, blur and lens scale all engage. */
@@ -170,20 +178,23 @@ for (const dpr of [1, 1.25, 1.5]) {
   test.describe(`device scale ${dpr}`, () => {
     test.use({ deviceScaleFactor: dpr })
 
-    test('the last morph frame matches the resting container along the rim', async ({ page }) => {
-      await openFixture(page)
-      const morph = await morphFrame(page, MATERIAL)
-      const rest = await restingPanel(page, MATERIAL)
-      const noRim = await restingPanel(page, { ...MATERIAL, rimReflection: 0 })
+    for (const source of ['outside', 'inside'] as const) {
+      test(`the last morph frame matches the resting container along the rim (${source})`, async ({ page }) => {
+        await openFixture(page)
+        const lens = { ...LENS, rimReflectionSource: source }
+        const morph = await morphFrame(page, MATERIAL, lens)
+        const rest = await restingPanel(page, MATERIAL, lens)
+        const noRim = await restingPanel(page, { ...MATERIAL, rimReflection: 0 }, lens)
 
-      // Guard against a vacuous pass: the rim reflection must actually be painting the bands.
-      expect(record('rim reflection vs none', compare(rest, noRim, EDGE_BANDS, dpr).mean)).toBeGreaterThan(2)
+        // Guard against a vacuous pass: the rim reflection must actually be painting the bands.
+        expect(record('rim reflection vs none', compare(rest, noRim, EDGE_BANDS, dpr).mean)).toBeGreaterThan(2)
 
-      const handoff = compare(morph, rest, EDGE_BANDS, dpr)
-      record('hand-off mean', handoff.mean)
-      // Both paths composite identical filter output; allow one level of rounding.
-      expect(record('hand-off max', handoff.max)).toBeLessThanOrEqual(1)
-    })
+        const handoff = compare(morph, rest, EDGE_BANDS, dpr)
+        record('hand-off mean', handoff.mean)
+        // Both paths composite identical filter output; allow one level of rounding.
+        expect(record('hand-off max', handoff.max)).toBeLessThanOrEqual(1)
+      })
+    }
 
     test('a morph frame following the resting legibility response matches it', async ({ page }) => {
       await openFixture(page)

@@ -20,6 +20,7 @@ import {
   createRefractFilterController,
   resolveEffectiveMapScale,
   resolveFieldBezel,
+  type RefractFilterController,
 } from '../src/refractFilter.ts'
 import { MockDocument, type MockElement } from './mockDom.ts'
 
@@ -529,7 +530,7 @@ test('createRefractFilterController attaches outward live-DOM rim reflection bra
   assert.equal(filterEl.getAttribute('x'), '0%')
   assert.equal(filterEl.getAttribute('width'), '100%')
   assert.equal(
-    filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimOutward'),
+    filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimShifted'),
     false,
   )
 
@@ -547,8 +548,8 @@ test('createRefractFilterController attaches outward live-DOM rim reflection bra
   assert.equal(glassOnly().getAttribute('in'), 'refractRim')
   const rimDisp = filterEl
     .querySelectorAll('feDisplacementMap')
-    .find((n) => n.getAttribute('result') === 'rimOutward')
-  assert.ok(rimDisp, 'expected rimOutward feDisplacementMap')
+    .find((n) => n.getAttribute('result') === 'rimShifted')
+  assert.ok(rimDisp, 'expected rimShifted feDisplacementMap')
   const outwardReach = Math.abs(Number(rimDisp.getAttribute('scale')))
   assert.ok(Number(rimDisp.getAttribute('scale')) < 0, 'outward rim sampling must use negative displacement scale')
   assert.equal(filterEl.getAttribute('filterUnits'), 'userSpaceOnUse')
@@ -596,11 +597,153 @@ test('createRefractFilterController attaches outward live-DOM rim reflection bra
   assert.equal(filterEl.getAttribute('width'), '100%')
   assert.equal(filterEl.getAttribute('height'), '100%')
   assert.equal(
-    filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimOutward'),
+    filterEl.querySelectorAll('feDisplacementMap').some((n) => n.getAttribute('result') === 'rimShifted'),
     false,
   )
 
   controller.dispose()
+})
+
+function rimHarness(options: Parameters<typeof createRefractFilterController>[0]) {
+  const doc = new MockDocument()
+  const controller = createRefractFilterController({ document: doc as unknown as Document, ...options })
+  controller.mount(doc.body as unknown as Element)
+  const filterEl = (controller.svgElement as unknown as MockElement).querySelectorAll('filter')[0]!
+  const byResult = (tag: string, result: string): MockElement | undefined =>
+    filterEl.querySelectorAll(tag).find((n) => n.getAttribute('result') === result)
+  const rimScale = (): number | null => {
+    const disp = byResult('feDisplacementMap', 'rimShifted')
+    return disp ? Number(disp.getAttribute('scale')) : null
+  }
+  const region = () => ['x', 'y', 'width', 'height'].map((a) => filterEl.getAttribute(a))
+  return { controller, filterEl, byResult, rimScale, region }
+}
+
+function squareFrame(size: number, extra: Partial<Parameters<RefractFilterController['updateFrame']>[0]> = {}) {
+  return {
+    bounds: { x: 0, y: 0, width: size, height: size },
+    field: {
+      blendK: 0,
+      primitives: [{ center: { x: size / 2, y: size / 2 }, size: { width: size, height: size }, radius: size / 2 }],
+    },
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+    ...extra,
+  }
+}
+
+test('inside rim reflection samples inward and keeps the filter region at the box', () => {
+  const { controller, byResult, rimScale, region } = rimHarness({
+    id: 'rim-inside',
+    bezel: 20,
+    strength: 1.35,
+    rimReflection: 0.6,
+    rimReflectionSource: 'inside',
+  })
+  const frame = {
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field: {
+      blendK: 16,
+      primitives: [{ center: { x: 100, y: 60 }, size: { width: 200, height: 120 }, radius: 24 }],
+    },
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+  }
+  const box = ['0%', '0%', '100%', '100%']
+
+  controller.updateFrame(frame)
+  const inward = rimScale()!
+  assert.ok(inward > 0, `inside sampling must use a positive scale, got ${inward}`)
+  assert.deepEqual(region(), box)
+  assert.equal(byResult('feComposite', 'glassOnly')!.getAttribute('in'), 'refractRim')
+  assert.equal(byResult('feComposite', 'rimCut')!.getAttribute('in'), 'rimShifted')
+  assert.equal(byResult('feColorMatrix', 'rimMask')!.getAttribute('in'), 'map')
+
+  // A frame override flips the source while the strength stays on: the sign and region follow.
+  controller.updateFrame({ ...frame, rimReflectionSource: 'outside' })
+  assert.equal(rimScale(), -inward, 'a 200x120 pane is thick enough that the cap does not bind')
+  const [x, y, w, h] = region().map(Number)
+  assert.ok(x! < 0 && y! < 0 && w === 200 - 2 * x! && h === 120 - 2 * y!)
+
+  controller.updateFrame(frame)
+  assert.equal(rimScale(), inward)
+  assert.deepEqual(region(), box)
+  assert.equal(byResult('feComposite', 'glassOnly')!.getAttribute('in'), 'refractRim')
+
+  // An unknown value falls back to the configured source instead of the default.
+  controller.updateFrame({ ...frame, rimReflectionSource: 'sideways' as never })
+  assert.equal(rimScale(), inward)
+
+  controller.updateFrame({ ...frame, rimReflection: 0 })
+  assert.equal(rimScale(), null)
+  assert.deepEqual(region(), box)
+  assert.equal(byResult('feComposite', 'glassOnly')!.getAttribute('in'), 'refractSmooth')
+
+  // Re-enabling from the detached state goes straight back to the inward branch.
+  controller.updateFrame(frame)
+  assert.equal(rimScale(), inward)
+
+  controller.updateConfig({ rimReflectionSource: 'outside' })
+  controller.updateFrame(frame)
+  assert.equal(rimScale(), -inward)
+  assert.equal(region()[0], String(-(Math.ceil(inward * 0.5) + 20)))
+  controller.dispose()
+})
+
+test('inside rim reflection never reaches past the midline of a small control', () => {
+  for (const size of [12, 24, 40, 64]) {
+    for (const strength of [1.32, 2.5]) {
+      const outside = rimHarness({ id: `rim-out-${size}`, bezel: 20, strength, rimReflection: 0.5 })
+      const inside = rimHarness({
+        id: `rim-in-${size}`,
+        bezel: 20,
+        strength,
+        rimReflection: 0.5,
+        rimReflectionSource: 'inside',
+      })
+      outside.controller.updateFrame(squareFrame(size))
+      inside.controller.updateFrame(squareFrame(size))
+      const reach = -outside.rimScale()!
+      const inward = inside.rimScale()!
+      assert.ok(reach >= 18)
+      // The largest displacement is `scale / 2`, so a scale of at most `size` stops at the center.
+      assert.equal(inward, Number(Math.min(reach, size).toFixed(1)), `size ${size}, strength ${strength}`)
+      assert.ok(inward / 2 <= size / 2)
+      outside.controller.dispose()
+      inside.controller.dispose()
+    }
+  }
+})
+
+test('an absorbed droplet does not shorten the inward rim reach of its panel', () => {
+  // The last opening frame of a popover still carries its droplet inside the panel; the cap must
+  // come from the panel, or the morph layer reflects less than the resting surface it hands off to.
+  const resting = rimHarness({ id: 'rim-rest', rimReflection: 0.5, rimReflectionSource: 'inside' })
+  const morph = rimHarness({ id: 'rim-morph', rimReflection: 0.5, rimReflectionSource: 'inside' })
+  const panel = { center: { x: 60, y: 30 }, size: { width: 120, height: 60 }, radius: 18 }
+  const frame = {
+    bounds: { x: 0, y: 0, width: 120, height: 60 },
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+  }
+  resting.controller.updateFrame({ ...frame, field: { blendK: 0, primitives: [panel] } })
+  morph.controller.updateFrame({
+    ...frame,
+    field: {
+      blendK: 12,
+      primitives: [panel, { center: { x: 60, y: 30 }, size: { width: 4, height: 4 }, radius: 2 }],
+    },
+  })
+  assert.ok(resting.rimScale()! > 4)
+  assert.equal(morph.rimScale(), resting.rimScale())
+  resting.controller.dispose()
+  morph.controller.dispose()
 })
 
 test('createRefractFilterController uses nine-slice fast path on N=1 cards, skips href rewrites on resize, and falls back cleanly', () => {

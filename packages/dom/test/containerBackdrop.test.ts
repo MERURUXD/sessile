@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DEFAULT_OPTICAL_MATERIALS, type GlassFieldState, type IGlassOverlayRenderer } from '@sessile/core'
 import { createGlassLegibility } from '../src/legibility.ts'
-import { createRefractFilterController } from '../src/refractFilter.ts'
+import { createRefractFilterController, type RefractFilterConfig } from '../src/refractFilter.ts'
 import { GlassSurfaceController } from '../src/surfaceController.ts'
 import { MockDocument, MockResizeObserver, type MockElement } from './mockDom.ts'
 
@@ -45,7 +45,12 @@ function overlaySpy() {
 
 const LENS = { bezel: 18, strength: 1.3, dispersion: 4, scaleMultiplier: 2.7, profile: 'squircle', ior: 1.5 } as const
 
-function setup(env: typeof CHROME_ENV, legible = false, prepare?: (container: MockElement) => void) {
+function setup(
+  env: typeof CHROME_ENV,
+  legible = false,
+  prepare?: (container: MockElement) => void,
+  refraction?: Partial<RefractFilterConfig>,
+) {
   const doc = new MockDocument()
   const container = doc.createElement('div') as unknown as MockElement
   const content = doc.createElement('span') as unknown as MockElement
@@ -64,6 +69,7 @@ function setup(env: typeof CHROME_ENV, legible = false, prepare?: (container: Mo
     theme: 'dark',
     mode: 'refract',
     filterId: 'host-lens',
+    refraction,
     backdropTarget: 'container',
     overlayRenderer: spy.renderer,
     legibility: legible ? createGlassLegibility({ foreground: [1, 1, 1], tier: 'legible' }) : null,
@@ -76,7 +82,8 @@ function setup(env: typeof CHROME_ENV, legible = false, prepare?: (container: Mo
     primitives: [{ center: { x: box.x + WIDTH / 2, y: box.y + HEIGHT / 2 }, size: { width: WIDTH, height: HEIGHT }, radius: 30 }],
   }
   const material = DEFAULT_OPTICAL_MATERIALS.dark.frosted
-  const render = (opacity = 1) => controller.render({ field, bounds: box, material, refraction: LENS, opacity })
+  const render = (opacity = 1, frameRefraction?: Partial<RefractFilterConfig>) =>
+    controller.render({ field, bounds: box, material, refraction: { ...LENS, ...frameRefraction }, opacity })
   return { doc, container, content, controller, spy, render }
 }
 
@@ -183,6 +190,37 @@ test('a morph frame with an absorbed droplet samples and encodes exactly like th
   assert.deepEqual(morphing.tiles, resting.tiles)
   assert.deepEqual(morphing.scales, resting.scales)
   morph.dispose()
+  controller.dispose()
+})
+
+test('rim reflection source flows from the controller options and frame refraction into the filter', () => {
+  const { doc, controller, render } = setup(CHROME_ENV, false, undefined, {
+    rimReflection: 0.5,
+    rimReflectionSource: 'inside',
+  })
+  const filter = () => doc.body.querySelectorAll('filter')[0]!
+  const rimScale = () =>
+    Number(
+      filter()
+        .querySelectorAll('feDisplacementMap')
+        .find((n) => n.getAttribute('result') === 'rimShifted')!
+        .getAttribute('scale'),
+    )
+
+  // LENS carries no source, so the controller option applies; inside keeps the region at the box.
+  render()
+  const inward = rimScale()
+  assert.ok(inward > 0 && inward <= HEIGHT)
+  assert.equal(filter().getAttribute('x'), '0%')
+  assert.equal(filter().getAttribute('width'), '100%')
+
+  render(1, { rimReflectionSource: 'outside' })
+  assert.ok(rimScale() < 0)
+  assert.equal(filter().getAttribute('filterUnits'), 'userSpaceOnUse')
+
+  render()
+  assert.equal(rimScale(), inward)
+  assert.equal(filter().getAttribute('x'), '0%')
   controller.dispose()
 })
 

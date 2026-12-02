@@ -24,11 +24,11 @@ export default [
   entry('@sessile/core { computeSmin }', 'packages/core/src/index.ts', '450 B', '{ computeSmin }'),
   entry('@sessile/core/overlay', 'packages/core/src/entries/overlay.ts', '10.3 kB'),
   entry('@sessile/core/legibility', 'packages/core/src/entries/legibility.ts', '3.2 kB'),
-  entry('@sessile/dom', 'packages/dom/src/index.ts', '29.8 kB'),
+  entry('@sessile/dom', 'packages/dom/src/index.ts', '30 kB'),
   entry(
     '@sessile/dom { createGlassSurfaceController }',
     'packages/dom/src/index.ts',
-    '27.4 kB',
+    '27.6 kB',
     '{ createGlassSurfaceController }',
   ),
   entry('@sessile/dom/legibility', 'packages/dom/src/entries/legibility.ts', '4.2 kB'),

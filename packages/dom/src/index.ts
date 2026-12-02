@@ -49,6 +49,7 @@ export {
   type RefractFilterController,
   type RefractFilterControllerOptions,
   type RefractFilterFrame,
+  type RimReflectionSource,
 } from './refractFilter.ts'
 
 export {

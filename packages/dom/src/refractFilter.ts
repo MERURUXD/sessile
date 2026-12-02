@@ -28,6 +28,15 @@ const FULL_RES_MAP_THRESHOLD_PX = 128
 const MIN_ACTIVE_SIZE = 0.01
 const MIN_NINE_SLICE_DIM = 4
 
+/**
+ * Where the Route B3 rim reflection takes its colors from.
+ *
+ * - `'outside'`: the backdrop beyond the glass edge, displaced outward along the bezel normal.
+ * - `'inside'`: the backdrop just inside the bezel, displaced inward, so it only needs pixels in
+ *   the filtered element's own box.
+ */
+export type RimReflectionSource = 'outside' | 'inside'
+
 export interface RefractFilterConfig {
   /** Bezel lens rim width in CSS px; `0` selects `computeAutoBezel` from active primitives. */
   bezel?: number
@@ -46,6 +55,15 @@ export interface RefractFilterConfig {
    * (`0` or `undefined` disables the branch with zero filter cost).
    */
   rimReflection?: number
+  /**
+   * Where `rimReflection` samples (defaults to `'outside'`). Chromium only feeds a
+   * `backdrop-filter` the backdrop inside the filtered element's box, so on a
+   * `backdropTarget: 'container'` surface `'outside'` reads the box edge smeared outward rather
+   * than the surroundings; `'inside'` reflects the backdrop inside the bezel instead and keeps the
+   * filter region at the box. The inward reach is capped at half the shape's thinner side so a
+   * small control never mirrors its opposite edge.
+   */
+  rimReflectionSource?: RimReflectionSource
   /** Extra scale factor applied to computed displacement strength (defaults to `1`). */
   scaleMultiplier?: number
   /** Base resolution multiplier for Stored-PNG displacement maps (defaults to `0.5`). */
@@ -126,6 +144,7 @@ interface NormalizedConfig {
   dispersion: number
   abbeNumber: number
   rimReflection: number
+  rimReflectionSource: RimReflectionSource
   scaleMultiplier: number
   mapScale: number
   maxMapPixels: number
@@ -173,6 +192,35 @@ function normalizeIorOrDefault(value: number | undefined, fallback: number): num
   return value !== undefined && Number.isFinite(value) ? Math.max(1, value) : fallback
 }
 
+function normalizeRimReflectionSource(
+  value: RimReflectionSource | undefined,
+  fallback: RimReflectionSource,
+): RimReflectionSource {
+  return value === 'inside' || value === 'outside' ? value : fallback
+}
+
+/**
+ * Largest `feDisplacementMap` scale an inward rim sample may use. Map channels sit in `[0, 1]`
+ * around 0.5, so a sample moves at most `scale / 2`; capping the scale at the shape's thinner side
+ * keeps every sample on its own side of the midline. A field whose extra primitives are absorbed
+ * uses the dominant shape, so a morph's last frame reaches exactly as far as the resting surface.
+ */
+function resolveInwardRimReachCap(field: GlassFieldState, bezel: number, bounds: Rect): number {
+  const dominant = findShapeDominantPrimitive(field, bezel)
+  let thickness = 0
+  if (dominant) {
+    thickness = Math.min(dominant.size.width, dominant.size.height)
+  } else {
+    for (let i = 0; i < field.primitives.length; i++) {
+      const p = field.primitives[i]!
+      if (p.size.width > MIN_ACTIVE_SIZE && p.size.height > MIN_ACTIVE_SIZE) {
+        thickness = Math.max(thickness, Math.min(p.size.width, p.size.height))
+      }
+    }
+  }
+  return Math.max(0, Math.min(thickness, bounds.width, bounds.height))
+}
+
 function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): NormalizedConfig {
   const b = base ?? {
     bezel: 0,
@@ -180,6 +228,7 @@ function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): 
     dispersion: 0,
     abbeNumber: 0,
     rimReflection: 0,
+    rimReflectionSource: 'outside',
     scaleMultiplier: 1,
     mapScale: 0.5,
     maxMapPixels: DEFAULT_MAX_REFRACT_MAP_PIXELS,
@@ -194,6 +243,7 @@ function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): 
     dispersion: normalizeNonNegativeOrDefault(input?.dispersion, b.dispersion),
     abbeNumber: normalizeNonNegativeOrDefault(input?.abbeNumber, b.abbeNumber),
     rimReflection: Math.min(1, normalizeNonNegativeOrDefault(input?.rimReflection, b.rimReflection)),
+    rimReflectionSource: normalizeRimReflectionSource(input?.rimReflectionSource, b.rimReflectionSource),
     scaleMultiplier: normalizeNonNegativeOrDefault(input?.scaleMultiplier, b.scaleMultiplier),
     mapScale: normalizePositiveOrDefault(input?.mapScale, b.mapScale),
     maxMapPixels: normalizeNonNegativeOrDefault(input?.maxMapPixels, b.maxMapPixels),
@@ -517,7 +567,7 @@ export function createRefractFilterController(
     disp.setAttribute('xChannelSelector', 'R')
     disp.setAttribute('yChannelSelector', 'G')
     disp.setAttribute('scale', '0')
-    disp.setAttribute('result', 'rimOutward')
+    disp.setAttribute('result', 'rimShifted')
 
     const mask = createSvgEl('feColorMatrix')
     mask.setAttribute('in', 'map')
@@ -525,7 +575,7 @@ export function createRefractFilterController(
     mask.setAttribute('result', 'rimMask')
 
     const cut = createSvgEl('feComposite')
-    cut.setAttribute('in', 'rimOutward')
+    cut.setAttribute('in', 'rimShifted')
     cut.setAttribute('in2', 'rimMask')
     cut.setAttribute('operator', 'in')
     cut.setAttribute('result', 'rimCut')
@@ -549,18 +599,9 @@ export function createRefractFilterController(
     return rimReflectionNodes
   }
 
-  const syncRimReflection = (
-    strength: number,
-    outwardReach: number,
-    boundsWidth: number,
-    boundsHeight: number,
-  ): void => {
-    const active = strength > 0.001 && outwardReach > 0
-    if (!active) {
-      if (rimReflectionNodes?.chain[0]?.parentNode) {
-        for (const node of rimReflectionNodes.chain) filterEl.removeChild(node)
-        glassOnlyEl.setAttribute('in', 'refractSmooth')
-      }
+  /** `margin <= 0` restores the default `0%..100%` object-bounding-box region. */
+  const syncFilterRegion = (margin: number, boundsWidth: number, boundsHeight: number): void => {
+    if (margin <= 0) {
       if (prevFilterRegionKey !== '') {
         filterEl.setAttribute('filterUnits', 'objectBoundingBox')
         filterEl.setAttribute('x', '0%')
@@ -571,11 +612,6 @@ export function createRefractFilterController(
       }
       return
     }
-    // Expand the filter region in userSpaceOnUse by the max outward displacement
-    // (`0.5 * outwardReach`) plus `rimBlur` (`3 * 5px` tail + DPR headroom) so `rimOutward`
-    // samples live surrounding pixels instead of clipping at `[0..W] x [0..H]` (which creates
-    // a hard rectangular inner seam on `backdropTarget: 'container'` surfaces).
-    const margin = Math.ceil(outwardReach * 0.5) + 20
     const safeW = Math.max(0, boundsWidth)
     const safeH = Math.max(0, boundsHeight)
     const regionKey = `${formatSvgCoord(safeW)}:${formatSvgCoord(safeH)}:${margin}`
@@ -587,12 +623,39 @@ export function createRefractFilterController(
       filterEl.setAttribute('height', formatSvgCoord(safeH + 2 * margin))
       prevFilterRegionKey = regionKey
     }
+  }
+
+  const syncRimReflection = (
+    strength: number,
+    reach: number,
+    source: RimReflectionSource,
+    boundsWidth: number,
+    boundsHeight: number,
+  ): void => {
+    const active = strength > 0.001 && reach > 0
+    if (!active) {
+      if (rimReflectionNodes?.chain[0]?.parentNode) {
+        for (const node of rimReflectionNodes.chain) filterEl.removeChild(node)
+        glassOnlyEl.setAttribute('in', 'refractSmooth')
+      }
+      syncFilterRegion(0, boundsWidth, boundsHeight)
+      return
+    }
+    // Outward sampling expands the region in userSpaceOnUse by the max displacement
+    // (`0.5 * reach`) plus `rimBlur` (`3 * 5px` tail + DPR headroom) so it reads live surrounding
+    // pixels instead of clipping at `[0..W] x [0..H]`. Inward samples never leave the box.
+    syncFilterRegion(
+      source === 'outside' ? Math.ceil(reach * 0.5) + 20 : 0,
+      boundsWidth,
+      boundsHeight,
+    )
     const nodes = ensureRimReflectionNodes()
     if (!nodes.chain[0]!.parentNode) {
       for (const node of nodes.chain) filterEl.insertBefore(node, glassOnlyEl)
       glassOnlyEl.setAttribute('in', 'refractRim')
     }
-    const reachKey = (-outwardReach).toFixed(1)
+    // The lens map points inward along the bezel normal, so a negative scale reads outward.
+    const reachKey = (source === 'outside' ? -reach : reach).toFixed(1)
     if (reachKey !== nodes.prevReachKey) {
       nodes.disp.setAttribute('scale', reachKey)
       nodes.prevReachKey = reachKey
@@ -927,6 +990,10 @@ export function createRefractFilterController(
       frame.rimReflection !== undefined
         ? Math.min(1, normalizeNonNegativeOrDefault(frame.rimReflection, config.rimReflection))
         : config.rimReflection
+    const rimReflectionSource = normalizeRimReflectionSource(
+      frame.rimReflectionSource,
+      config.rimReflectionSource,
+    )
     const scaleMultiplier =
       frame.scaleMultiplier !== undefined
         ? normalizeNonNegativeOrDefault(frame.scaleMultiplier, config.scaleMultiplier)
@@ -1138,9 +1205,18 @@ export function createRefractFilterController(
       prevMatrix = matrix
     }
 
-    const outwardReach =
+    let rimReach =
       baseScale > 0 ? Math.max(18, Math.min(52, Math.max(baseScale * 1.25, frameBezel * 1.5))) : 0
-    syncRimReflection(rimReflection, outwardReach, frame.bounds.width, frame.bounds.height)
+    if (rimReflectionSource === 'inside' && rimReach > 0 && rimReflection > 0.001) {
+      rimReach = Math.min(rimReach, resolveInwardRimReachCap(frame.field, frameBezel, frame.bounds))
+    }
+    syncRimReflection(
+      rimReflection,
+      rimReach,
+      rimReflectionSource,
+      frame.bounds.width,
+      frame.bounds.height,
+    )
   }
 
   const dispose = (): void => {

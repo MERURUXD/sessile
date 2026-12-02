@@ -18,7 +18,10 @@ export interface Region {
 export type Image = PNG
 
 /** Opens the fixture page and waits until the harness is installed. */
-export async function openFixture(page: Page, backdrop: 'checker' | 'flat' = 'checker'): Promise<void> {
+export async function openFixture(
+  page: Page,
+  backdrop: 'checker' | 'flat' | 'zones' = 'checker',
+): Promise<void> {
   await page.goto('/')
   await page.waitForFunction(() => document.body.dataset.ready === 'true')
   await page.evaluate((kind) => window.harness.setBackdrop(kind), backdrop)
