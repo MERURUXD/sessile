@@ -15,6 +15,7 @@ import {
   clampAmp,
   clampChannel,
   computeCornerGeometry,
+  encodeRimMaskChannel,
   encodeStoredRgbaPngDataUrl,
   ensureScanlineCapacity,
   tmpCornerGeom,
@@ -170,10 +171,11 @@ function encodeCornerTile(
             rad,
             effBezel,
           )
-          const amp = clampAmp(sampleRefractionLut(normLut, tmpCornerGeom[2] * invBezel) * 127)
+          const tCorner = tmpCornerGeom[2] * invBezel
+          const amp = clampAmp(sampleRefractionLut(normLut, tCorner) * 127)
           scanlines[offset++] = clampChannel(Math.round(128 - sx * tmpCornerGeom[0] * amp))
           scanlines[offset++] = clampChannel(Math.round(128 - sy * tmpCornerGeom[1] * amp))
-          scanlines[offset++] = 128
+          scanlines[offset++] = encodeRimMaskChannel(tCorner)
           scanlines[offset++] = alpha
         } else if (distIn >= effBezel) {
           scanlines[offset++] = 128
@@ -181,10 +183,11 @@ function encodeCornerTile(
           scanlines[offset++] = 128
           scanlines[offset++] = alpha
         } else {
-          const amp = clampAmp(sampleRefractionLut(normLut, distIn * invBezel) * 127)
+          const tEdge = distIn * invBezel
+          const amp = clampAmp(sampleRefractionLut(normLut, tEdge) * 127)
           scanlines[offset++] = clampChannel(Math.round(128 - gx * amp))
           scanlines[offset++] = clampChannel(Math.round(128 - gy * amp))
-          scanlines[offset++] = 128
+          scanlines[offset++] = encodeRimMaskChannel(tEdge)
           scanlines[offset++] = alpha
         }
       }
@@ -220,10 +223,11 @@ function encodeHorizontalEdgeStrip(
       scanlines[offset++] = 128
       scanlines[offset++] = alpha
     } else {
-      const amp = clampAmp(sampleRefractionLut(normLut, edgeY * invBezel) * 127)
+      const tEdge = edgeY * invBezel
+      const amp = clampAmp(sampleRefractionLut(normLut, tEdge) * 127)
       scanlines[offset++] = 128
       scanlines[offset++] = clampChannel(Math.round(128 - sy * amp))
-      scanlines[offset++] = 128
+      scanlines[offset++] = encodeRimMaskChannel(tEdge)
       scanlines[offset++] = alpha
     }
   }
@@ -257,10 +261,11 @@ function encodeVerticalEdgeStrip(
       scanlines[offset++] = 128
       scanlines[offset++] = alpha
     } else {
-      const amp = clampAmp(sampleRefractionLut(normLut, edgeX * invBezel) * 127)
+      const tEdge = edgeX * invBezel
+      const amp = clampAmp(sampleRefractionLut(normLut, tEdge) * 127)
       scanlines[offset++] = clampChannel(Math.round(128 - sx * amp))
       scanlines[offset++] = 128
-      scanlines[offset++] = 128
+      scanlines[offset++] = encodeRimMaskChannel(tEdge)
       scanlines[offset++] = alpha
     }
   }

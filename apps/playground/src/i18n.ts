@@ -177,6 +177,7 @@ export interface PlaygroundMessages {
     dispersionLabel: string
     cauchyButton: string
     abbeLabel: string
+    rimReflectionLabel: string
     blurLabel: string
     saturationLabel: string
     tintLabel: string
@@ -442,6 +443,7 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       dispersionLabel: 'Dispersion',
       cauchyButton: 'Cauchy dispersion',
       abbeLabel: 'Abbe number (Vd)',
+      rimReflectionLabel: 'Rim reflection',
       blurLabel: 'Blur',
       saturationLabel: 'Saturation',
       tintLabel: 'Tint',
@@ -727,6 +729,7 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       dispersionLabel: '色散',
       cauchyButton: '物理色散 (Cauchy)',
       abbeLabel: '阿贝数 (Vd)',
+      rimReflectionLabel: '周围背景反射',
       blurLabel: '模糊',
       saturationLabel: '饱和度',
       tintLabel: '着色',

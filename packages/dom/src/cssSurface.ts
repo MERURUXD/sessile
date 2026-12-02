@@ -328,6 +328,7 @@ function applyMaterialOverrides(
   if ('rimCaustic' in overrides) merged.rimCaustic = overrides.rimCaustic
   if ('bezelShine' in overrides) merged.bezelShine = overrides.bezelShine
   if ('rimBounceRgba' in overrides) merged.rimBounceRgba = overrides.rimBounceRgba
+  if ('rimReflection' in overrides) merged.rimReflection = overrides.rimReflection
   return merged
 }
 

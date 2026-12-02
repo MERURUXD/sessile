@@ -458,6 +458,7 @@ export function compensateLegibilityEdges(
   out.rimCaustic = material.rimCaustic
   out.bezelShine = material.bezelShine
   out.rimBounceRgba = material.rimBounceRgba
+  out.rimReflection = material.rimReflection
   out.abbeNumber = material.abbeNumber
   out.hairlineSideAlpha = clamp(material.hairlineSideAlpha * params.hairlineScale, 0, 1)
   out.hairlineCornerAlpha = clamp(material.hairlineCornerAlpha * params.hairlineScale, 0, 1)

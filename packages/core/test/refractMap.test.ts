@@ -162,6 +162,8 @@ test('refractMap: N=1 multi-block stored PNG (>65535B), inward normal polarity, 
   const leftMid = sampleCss(91, 200)
   const centerPx = sampleCss(200, 200)
   assert.ok(Math.abs(leftEdge.r - 128) > Math.abs(leftMid.r - 128), 'displacement decays inward across bezel')
+  // Blue channel encodes analytical rim reflection mask in [128, 255], decaying inward to 128 at plateau.
+  assert.ok(leftEdge.b > leftMid.b && leftMid.b > 128, `expected rim mask B decay, got edge=${leftEdge.b} mid=${leftMid.b}`)
   assert.deepEqual(centerPx, { r: 128, g: 128, b: 128, a: 255 })
   assert.deepEqual(sampleCss(77, 200), { r: 128, g: 128, b: 128, a: 0 })
 

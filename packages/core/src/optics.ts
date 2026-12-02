@@ -720,6 +720,10 @@ export function interpolateOpticalMaterial(
     ]
   }
 
+  if (from.rimReflection !== undefined || to.rimReflection !== undefined) {
+    result.rimReflection = lerp(from.rimReflection ?? 0, to.rimReflection ?? 0, u)
+  }
+
   if (from.abbeNumber !== undefined || to.abbeNumber !== undefined) {
     // Interpolate in dispersive power (1 / V_d) so transitioning from disabled (0 / undefined)
     // to a finite Abbe number increases dispersion monotonically instead of passing through V_d -> 0.

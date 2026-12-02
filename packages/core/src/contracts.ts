@@ -108,6 +108,11 @@ export interface OpticalMaterial {
   /** Optional ambient colored rim-bounce RGBA `[r, g, b, a]` for `rimMode === 'physical'` (`a` controls tint mix in `[0, 1]`; defaults to `[1, 1, 1, 0]`). */
   rimBounceRgba?: readonly [number, number, number, number]
   /**
+   * Optional live surrounding-backdrop rim reflection strength in `[0, 1]` for Chromium Route B3
+   * SVG refraction (`0` or `undefined` disables the outward reflection branch).
+   */
+  rimReflection?: number
+  /**
    * Optional Abbe number (`V_d`) enabling physical Cauchy RGB dispersion (`n_F - n_C = (n_d - 1) / V_d`).
    * Lower positive values disperse more strongly (e.g. `64` crown glass, `25` flint glass); `0` or `undefined`
    * falls back to the linear pixel `dispersion` offset.
