@@ -35,7 +35,7 @@ export interface RefractMapParams {
   field: GlassFieldState
   bezel: number
   mapScale?: number
-  /** Refraction cross-section profile (`'squircle'`, `'circle'`, `'parabolic'`, `'lip'`, or custom height fn). */
+  /** Refraction cross-section profile (`'squircle'`, `'c2-squircle'`, `'circle'`, `'parabolic'`, `'lip'`, or custom height fn). */
   profile?: RefractionProfileSpec
   /** Index of refraction (`1` = air, `1.5` = glass; defaults to `1.5`). */
   ior?: number

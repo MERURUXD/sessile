@@ -795,6 +795,26 @@ test('overlayRenderer: physical 3D rim mode uploads light/bevel uniforms and sha
   assert.ok(Math.abs(physLight.z - 0.5) < 1e-4)
   assert.deepEqual(physParams, { loc: 'uPhysicalParams', x: 22, y: 0.9, z: 0.4, w: 3 })
 
+  // c2-squircle encodes bevelProfile code 4 and is handled by evalBezelHeight in GLSL.
+  assert.ok(OVERLAY_FRAGMENT_SHADER.includes('if (code > 3.5)'))
+  resetUniformCalls(mock.uniformCalls)
+  renderer.render(
+    makeFrame([prim], {
+      material: {
+        ...DEFAULT_OPTICAL_MATERIALS.light.crisp,
+        bevel: 22,
+        rimMode: 'physical',
+        rimOpacity: 0.45,
+        bevelProfile: 'c2-squircle',
+        lightAngle: 90,
+        lightElevation: 30,
+        rimShade: 0.4,
+      },
+    }),
+  )
+  const c2Params = mock.uniformCalls.f4.find((c) => c.loc === 'uPhysicalParams')
+  assert.deepEqual(c2Params, { loc: 'uPhysicalParams', x: 22, y: 0.9, z: 0.4, w: 4 })
+
   renderer.dispose()
 })
 
