@@ -67,8 +67,46 @@ export interface BezelRayTrace {
   shift: number
 }
 
+/** Per-channel refractive indices `(nR, nG, nB)` derived from Cauchy's dispersion model. */
+export interface CauchyChannelIor {
+  r: number
+  g: number
+  b: number
+}
+
+/** Per-channel displacement scales `(scaleR, scaleG, scaleB)` in CSS px. */
+export interface CauchyChannelScales {
+  r: number
+  g: number
+  b: number
+}
+
+export interface CauchyDispersionScaleOptions {
+  /** Base green-channel (`d`-line) displacement scale in CSS px. */
+  baseScale: number
+  /** Base refractive index (`n_d`, defaults to `1.5`). */
+  ior?: number
+  /** Abbe number `V_d = (n_d - 1) / (n_F - n_C)`; lower values disperse more strongly (`<= 0` disables). */
+  abbeNumber: number
+}
+
 export const DEFAULT_REFRACTION_SAMPLES = 256
 export const DEFAULT_REFRACTION_IOR = 1.5
+/** Fraunhofer C (656.3 nm), d (587.6 nm), and F (486.1 nm) wavelengths in micrometers. */
+export const FRAUNHOFER_WAVELENGTHS_UM = {
+  r: 0.6563,
+  g: 0.5876,
+  b: 0.4861,
+} as const
+
+// Normalized 2-term Cauchy offsets `(lambda^-2 - lambda_d^-2) / (lambda_F^-2 - lambda_C^-2)`.
+// By construction `CAUCHY_B_FRAC - CAUCHY_R_FRAC === 1`, preserving `n_F - n_C = (n_d - 1) / V_d`
+// while capturing the physical ~2.3x stronger short-wavelength (blue) bending relative to green.
+const INV_C2 = 1 / (FRAUNHOFER_WAVELENGTHS_UM.r * FRAUNHOFER_WAVELENGTHS_UM.r)
+const INV_D2 = 1 / (FRAUNHOFER_WAVELENGTHS_UM.g * FRAUNHOFER_WAVELENGTHS_UM.g)
+const INV_F2 = 1 / (FRAUNHOFER_WAVELENGTHS_UM.b * FRAUNHOFER_WAVELENGTHS_UM.b)
+const CAUCHY_R_FRAC = (INV_C2 - INV_D2) / (INV_F2 - INV_C2)
+const CAUCHY_B_FRAC = (INV_F2 - INV_D2) / (INV_F2 - INV_C2)
 /** Maximum inward displacement decrease per px (`-d(shift)/du < 1`) to keep mapping injective. */
 export const CAUSTIC_FOLD_LIMIT = 0.85
 /** Lower bound on blended SDF gradient norm in `smin` necks to avoid 180-degree saddle flips. */
@@ -299,5 +337,58 @@ export function traceBezelRay(input: BezelRayTraceInput, d: number): BezelRayTra
     height,
     slope,
     shift: ior <= 1 + 1e-6 || thickness <= 0 ? 0 : height * Math.tan(deviation),
+  }
+}
+
+/**
+ * Computes per-channel RGB refractive indices `(n_C, n_d, n_F)` from a base index `ior` (`n_d`)
+ * and Abbe number `abbeNumber` (`V_d`) using the 2-term Cauchy dispersion relation
+ * `n(lambda) = A + B / lambda^2`.
+ */
+export function computeCauchyIor(ior: number, abbeNumber: number): CauchyChannelIor {
+  const safeIor = Math.max(1, Number.isFinite(ior) ? ior : DEFAULT_REFRACTION_IOR)
+  if (safeIor <= 1 + 1e-6 || !Number.isFinite(abbeNumber) || abbeNumber <= 0) {
+    return { r: safeIor, g: safeIor, b: safeIor }
+  }
+  const deltaN = (safeIor - 1) / abbeNumber
+  return {
+    r: Math.max(1, safeIor + CAUCHY_R_FRAC * deltaN),
+    g: safeIor,
+    b: safeIor + CAUCHY_B_FRAC * deltaN,
+  }
+}
+
+/**
+ * Derives physical per-channel RGB displacement scales from paraxial Snell's law
+ * (`deviation(n) / deviation(n_d) = (1 - 1 / n) / (1 - 1 / n_d)`) combined with the
+ * 2-term Cauchy dispersion model (`computeCauchyIor`). Runs in O(1) with zero allocations
+ * and remains well-behaved even when the bezel LUT is anti-caustic clamped.
+ */
+export function computeCauchyDispersionScales(
+  options: CauchyDispersionScaleOptions,
+): CauchyChannelScales {
+  const baseScale =
+    Number.isFinite(options.baseScale) && options.baseScale > 0 ? options.baseScale : 0
+  if (baseScale <= 0) {
+    return { r: 0, g: 0, b: 0 }
+  }
+  const rawIor = options.ior
+  const safeIor = Math.max(
+    1,
+    rawIor !== undefined && Number.isFinite(rawIor) ? rawIor : DEFAULT_REFRACTION_IOR,
+  )
+  if (safeIor <= 1 + 1e-6 || !Number.isFinite(options.abbeNumber) || options.abbeNumber <= 0) {
+    return { r: baseScale, g: baseScale, b: baseScale }
+  }
+
+  const ch = computeCauchyIor(safeIor, options.abbeNumber)
+  const refFactor = 1 - 1 / ch.g
+  const rRatio = (1 - 1 / ch.r) / refFactor
+  const bRatio = (1 - 1 / ch.b) / refFactor
+
+  return {
+    r: Math.max(0, baseScale * rRatio),
+    g: baseScale,
+    b: Math.max(0, baseScale * bRatio),
   }
 }

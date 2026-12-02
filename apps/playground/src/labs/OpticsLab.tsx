@@ -283,17 +283,38 @@ export function GlobalMaterialPanel({
                 precision={2}
                 onChange={(v) => onUpdateConfig('refractionStrength', v)}
               />
-              <SliderControl
-                id="optics-dispersion"
-                label={op.dispersionLabel}
-                value={config.dispersionPx}
-                defaultValue={DEFAULT_OPTICS_LAB_CONFIG.dispersionPx}
-                min={0}
-                max={4}
-                step={0.1}
-                precision={1}
-                unit="px"
-                onChange={(v) => onUpdateConfig('dispersionPx', v)}
+              {config.cauchyDispersion ? (
+                <SliderControl
+                  id="optics-abbe"
+                  label={op.abbeLabel}
+                  value={config.abbeNumber}
+                  defaultValue={DEFAULT_OPTICS_LAB_CONFIG.abbeNumber}
+                  min={8}
+                  max={80}
+                  step={1}
+                  precision={0}
+                  unit="Vd"
+                  onChange={(v) => onUpdateConfig('abbeNumber', v)}
+                />
+              ) : (
+                <SliderControl
+                  id="optics-dispersion"
+                  label={op.dispersionLabel}
+                  value={config.dispersionPx}
+                  defaultValue={DEFAULT_OPTICS_LAB_CONFIG.dispersionPx}
+                  min={0}
+                  max={4}
+                  step={0.1}
+                  precision={1}
+                  unit="px"
+                  onChange={(v) => onUpdateConfig('dispersionPx', v)}
+                />
+              )}
+              <SwitchControl
+                id="optics-cauchy"
+                label={op.cauchyButton}
+                checked={config.cauchyDispersion}
+                onChange={(checked) => onUpdateConfig('cauchyDispersion', checked)}
               />
               <SwitchControl
                 id="optics-caustics"

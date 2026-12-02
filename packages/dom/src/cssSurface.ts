@@ -297,6 +297,7 @@ function applyMaterialOverrides(
   if (overrides.refraction !== undefined) merged.refraction = overrides.refraction
   if (overrides.blur !== undefined) merged.blur = overrides.blur
   if (overrides.dispersion !== undefined) merged.dispersion = overrides.dispersion
+  if (overrides.abbeNumber !== undefined) merged.abbeNumber = overrides.abbeNumber
   if (overrides.saturation !== undefined) merged.saturation = overrides.saturation
   if (overrides.brightness !== undefined) merged.brightness = overrides.brightness
   if (overrides.contrast !== undefined) merged.contrast = overrides.contrast

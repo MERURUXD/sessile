@@ -264,6 +264,8 @@ export interface OpticsLabConfig {
   caustics: boolean
   refractionStrength: number
   dispersionPx: number
+  cauchyDispersion: boolean
+  abbeNumber: number
   saturation: number
   tintAlpha: number
   rimMode: RimMode
@@ -284,6 +286,8 @@ export const DEFAULT_OPTICS_LAB_CONFIG: OpticsLabConfig = {
   caustics: false,
   refractionStrength: 1.35,
   dispersionPx: 1.4,
+  cauchyDispersion: false,
+  abbeNumber: 28,
   saturation: 1.5,
   tintAlpha: 0.22,
   rimMode: 'directional',
@@ -305,6 +309,8 @@ export const OPTICS_PRESETS: Readonly<Record<OpticsPresetId, Partial<OpticsLabCo
     caustics: DEFAULT_OPTICS_LAB_CONFIG.caustics,
     refractionStrength: DEFAULT_OPTICS_LAB_CONFIG.refractionStrength,
     dispersionPx: DEFAULT_OPTICS_LAB_CONFIG.dispersionPx,
+    cauchyDispersion: DEFAULT_OPTICS_LAB_CONFIG.cauchyDispersion,
+    abbeNumber: DEFAULT_OPTICS_LAB_CONFIG.abbeNumber,
     saturation: DEFAULT_OPTICS_LAB_CONFIG.saturation,
     tintAlpha: DEFAULT_OPTICS_LAB_CONFIG.tintAlpha,
     rimMode: DEFAULT_OPTICS_LAB_CONFIG.rimMode,
@@ -317,6 +323,8 @@ export const OPTICS_PRESETS: Readonly<Record<OpticsPresetId, Partial<OpticsLabCo
     caustics: true,
     refractionStrength: 1.85,
     dispersionPx: 3.4,
+    cauchyDispersion: true,
+    abbeNumber: 16,
     blurPx: 0.5,
     saturation: 2.1,
     tintAlpha: 0.14,
@@ -372,6 +380,7 @@ export function buildOpticsLabMaterial(
     refraction: config.refractionStrength * 50,
     blur: frosted ? Math.max(config.blurPx, SHOWCASE_FROSTED_BLUR_PX) : config.blurPx,
     dispersion: config.dispersionPx,
+    abbeNumber: config.cauchyDispersion ? config.abbeNumber : 0,
     saturation: config.saturation,
     rimMode: config.rimMode,
     rimOpacity: config.rimOpacity,

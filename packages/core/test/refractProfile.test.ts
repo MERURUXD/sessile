@@ -12,6 +12,8 @@ import {
   BEZEL_HEIGHT_PROFILES,
   CAUSTIC_FOLD_LIMIT,
   DEFAULT_REFRACTION_SAMPLES,
+  computeCauchyDispersionScales,
+  computeCauchyIor,
   computeRefractionProfileLut,
   getRefractionProfileKey,
   resolveRefractionProfileLut,
@@ -170,4 +172,48 @@ test('refractProfile: c2-squircle has finite rim slope and C2 curvature continui
   const para = BEZEL_HEIGHT_PROFILES.parabolic
   const paraCurv = (para(1) - 2 * para(1 - eps) + para(1 - 2 * eps)) / (eps * eps)
   assert.ok(Math.abs(paraCurv + 2) < 1e-2)
+})
+
+test('refractProfile: Cauchy IOR and Snell dispersion scales obey Abbe definition and short-wavelength asymmetry', () => {
+  // BK7 crown glass: n_d = 1.5168, V_d = 64.17 => n_F - n_C = (n_d - 1) / V_d.
+  const bk7 = computeCauchyIor(1.5168, 64.17)
+  assert.equal(bk7.g, 1.5168)
+  assert.ok(bk7.r < bk7.g && bk7.g < bk7.b)
+  assert.ok(Math.abs(bk7.b - bk7.r - (1.5168 - 1) / 64.17) < 1e-9)
+  // Short-wavelength blue deviates ~2.32x farther from d-line green than red does.
+  const asymmetry = (bk7.b - bk7.g) / (bk7.g - bk7.r)
+  assert.ok(asymmetry > 2.2 && asymmetry < 2.45, `expected ~2.32x blue/red asymmetry, got ${asymmetry}`)
+
+  // Air (ior=1) and disabled abbeNumber (<= 0) produce zero channel spread; extreme Abbe clamps r >= 1.
+  assert.deepEqual(computeCauchyIor(1.0, 20), { r: 1, g: 1, b: 1 })
+  assert.deepEqual(computeCauchyIor(1.5, 0), { r: 1.5, g: 1.5, b: 1.5 })
+  assert.ok(computeCauchyIor(1.2, 0.2).r >= 1)
+
+  // Snell dispersion scales derive directly from Cauchy channel indices and widen for lower Abbe numbers.
+  const crown = computeCauchyDispersionScales({
+    baseScale: 30,
+    ior: 1.5,
+    abbeNumber: 60,
+  })
+  const flint = computeCauchyDispersionScales({
+    baseScale: 30,
+    ior: 1.5,
+    abbeNumber: 18,
+  })
+  assert.equal(crown.g, 30)
+  assert.ok(crown.r < crown.g && crown.g < crown.b)
+  assert.ok(crown.b - crown.g > crown.g - crown.r)
+  assert.ok(flint.b - flint.r > crown.b - crown.r)
+
+  // Zero baseScale or disabled Abbe number returns exact non-dispersive fallback.
+  assert.deepEqual(computeCauchyDispersionScales({ baseScale: 0, ior: 1.5, abbeNumber: 20 }), {
+    r: 0,
+    g: 0,
+    b: 0,
+  })
+  assert.deepEqual(computeCauchyDispersionScales({ baseScale: 24, ior: 1.5, abbeNumber: 0 }), {
+    r: 24,
+    g: 24,
+    b: 24,
+  })
 })

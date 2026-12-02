@@ -356,6 +356,77 @@ test('createRefractFilterController calibrates scale from Snell profile and supp
   controller.dispose()
 })
 
+test('createRefractFilterController derives asymmetric RGB displacement scales from Cauchy abbeNumber', () => {
+  const doc = new MockDocument()
+  const controller = createRefractFilterController({
+    id: 'sessile-cauchy-test',
+    document: doc as unknown as Document,
+    bezel: 20,
+    strength: 1.35,
+    dispersion: 0,
+    abbeNumber: 20,
+    profile: 'c2-squircle',
+    ior: 1.6,
+  })
+  controller.mount(doc.body as unknown as Element)
+
+  const svg = controller.svgElement as unknown as MockElement
+  const filterEl = svg.querySelectorAll('filter')[0]!
+  const field: GlassFieldState = {
+    blendK: 16,
+    primitives: [{ center: { x: 100, y: 60 }, size: { width: 160, height: 80 }, radius: 24 }],
+  }
+
+  controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field,
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+  })
+
+  // abbeNumber > 0 enables the 3-channel RGB displacement graph even with dispersion: 0.
+  const scales = filterEl
+    .querySelectorAll('feDisplacementMap')
+    .map((node) => Number(node.getAttribute('scale')))
+  assert.equal(scales.length, 3)
+  assert.ok(scales[0]! < scales[1]! && scales[1]! < scales[2]!, `expected R < G < B, got ${scales}`)
+  assert.ok(
+    scales[2]! - scales[1]! > scales[1]! - scales[0]!,
+    `expected Cauchy blue deviation > red deviation, got ${scales}`,
+  )
+
+  // Lowering abbeNumber widens chromatic separation.
+  controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field,
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+    abbeNumber: 12,
+  })
+  const widerScales = filterEl
+    .querySelectorAll('feDisplacementMap')
+    .map((node) => Number(node.getAttribute('scale')))
+  assert.ok(widerScales[2]! - widerScales[0]! > scales[2]! - scales[0]!)
+
+  // Setting abbeNumber: 0 (with dispersion: 0) collapses back to a single displacement pass.
+  controller.updateFrame({
+    bounds: { x: 0, y: 0, width: 200, height: 120 },
+    field,
+    blurSigma: 1,
+    saturate: 1.5,
+    brightness: 1,
+    contrast: 1,
+    abbeNumber: 0,
+  })
+  assert.equal(filterEl.querySelectorAll('feDisplacementMap').length, 1)
+
+  controller.dispose()
+})
+
 test('createRefractFilterController uses nine-slice fast path on N=1 cards, skips href rewrites on resize, and falls back cleanly', () => {
   const doc = new MockDocument()
   const controller = createRefractFilterController({

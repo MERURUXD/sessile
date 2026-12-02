@@ -14,6 +14,7 @@ import { type GlassFieldState, type GlassPrimitive, type Rect } from '@sessile/c
 import {
   DEFAULT_REFRACTION_IOR,
   buildColorOpticsMatrix,
+  computeCauchyDispersionScales,
   createRefractMapBuilder,
   resolveRefractTiles,
   type RefractMapBuilder,
@@ -32,8 +33,13 @@ export interface RefractFilterConfig {
   bezel?: number
   /** Dimensionless thickness-to-bezel ratio controlling Snell ray deflection (`0` disables refraction). */
   strength?: number
-  /** Chromatic RGB dispersion delta in px (`0` uses a single displacement map pass). */
+  /** Chromatic RGB dispersion delta in px (`0` uses a single displacement map pass unless `abbeNumber > 0`). */
   dispersion?: number
+  /**
+   * Abbe number (`V_d`) enabling physical Cauchy RGB dispersion (`n_F - n_C = (n_d - 1) / V_d`).
+   * Lower positive values disperse more strongly; `0` or `undefined` uses the linear pixel `dispersion` offset.
+   */
+  abbeNumber?: number
   /** Extra scale factor applied to computed displacement strength (defaults to `1`). */
   scaleMultiplier?: number
   /** Base resolution multiplier for Stored-PNG displacement maps (defaults to `0.5`). */
@@ -101,6 +107,7 @@ interface NormalizedConfig {
   bezel: number
   strength: number
   dispersion: number
+  abbeNumber: number
   scaleMultiplier: number
   mapScale: number
   maxMapPixels: number
@@ -153,6 +160,7 @@ function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): 
     bezel: 0,
     strength: 1.32,
     dispersion: 0,
+    abbeNumber: 0,
     scaleMultiplier: 1,
     mapScale: 0.5,
     maxMapPixels: DEFAULT_MAX_REFRACT_MAP_PIXELS,
@@ -165,6 +173,7 @@ function normalizeConfig(input?: RefractFilterConfig, base?: NormalizedConfig): 
     bezel: normalizeNonNegativeOrDefault(input?.bezel, b.bezel),
     strength: normalizeNonNegativeOrDefault(input?.strength, b.strength),
     dispersion: normalizeNonNegativeOrDefault(input?.dispersion, b.dispersion),
+    abbeNumber: normalizeNonNegativeOrDefault(input?.abbeNumber, b.abbeNumber),
     scaleMultiplier: normalizeNonNegativeOrDefault(input?.scaleMultiplier, b.scaleMultiplier),
     mapScale: normalizePositiveOrDefault(input?.mapScale, b.mapScale),
     maxMapPixels: normalizeNonNegativeOrDefault(input?.maxMapPixels, b.maxMapPixels),
@@ -670,7 +679,7 @@ export function createRefractFilterController(
     prevScaleKey = ''
   }
 
-  rebuildDisplacementStage(config.dispersion > 0)
+  rebuildDisplacementStage(config.dispersion > 0 || config.abbeNumber > 0)
 
   const setDisplacementSource = (source: typeof displacementSource): void => {
     displacementSource = source
@@ -769,7 +778,7 @@ export function createRefractFilterController(
   const updateConfig = (next: Partial<RefractFilterConfig>): void => {
     if (disposed) return
     config = normalizeConfig(next, config)
-    rebuildDisplacementStage(config.dispersion > 0)
+    rebuildDisplacementStage(config.dispersion > 0 || config.abbeNumber > 0)
   }
 
   const updateFrame = (frame: RefractFilterFrame): void => {
@@ -785,6 +794,10 @@ export function createRefractFilterController(
       frame.dispersion !== undefined
         ? normalizeNonNegativeOrDefault(frame.dispersion, config.dispersion)
         : config.dispersion
+    const abbeNumber =
+      frame.abbeNumber !== undefined
+        ? normalizeNonNegativeOrDefault(frame.abbeNumber, config.abbeNumber)
+        : config.abbeNumber
     const scaleMultiplier =
       frame.scaleMultiplier !== undefined
         ? normalizeNonNegativeOrDefault(frame.scaleMultiplier, config.scaleMultiplier)
@@ -805,7 +818,7 @@ export function createRefractFilterController(
     const nineSlice =
       frame.nineSlice !== undefined ? Boolean(frame.nineSlice) : config.nineSlice
 
-    rebuildDisplacementStage(dispersion > 0)
+    rebuildDisplacementStage(dispersion > 0 || abbeNumber > 0)
 
     const frameBezel = resolveFieldBezel(requestedBezel, frame.field)
     let maxDisplacementPx = 0
@@ -943,16 +956,31 @@ export function createRefractFilterController(
     }
 
     const baseScale = Math.max(0, 2 * maxDisplacementPx * scaleMultiplier)
-    // Guard against phantom single-channel blue/red edge shifts when base refraction is zero.
-    const effectiveDispersion = baseScale > 0 ? Math.min(dispersion, baseScale * 0.5) : 0
-    const scaleKey = `${baseScale.toFixed(2)}:${effectiveDispersion.toFixed(2)}`
-    if (scaleKey !== prevScaleKey) {
-      for (let i = 0; i < dispNodes.length; i++) {
-        const binding = dispNodes[i]!
-        const scale = Math.max(0, baseScale + binding.offsetSign * effectiveDispersion)
-        binding.element.setAttribute('scale', String(scale))
+    if (abbeNumber > 0 && dispNodes.length === 3) {
+      const scales = computeCauchyDispersionScales({
+        baseScale,
+        ior,
+        abbeNumber,
+      })
+      const scaleKey = `c:${scales.r.toFixed(3)}:${scales.g.toFixed(3)}:${scales.b.toFixed(3)}`
+      if (scaleKey !== prevScaleKey) {
+        dispNodes[0]!.element.setAttribute('scale', String(scales.r))
+        dispNodes[1]!.element.setAttribute('scale', String(scales.g))
+        dispNodes[2]!.element.setAttribute('scale', String(scales.b))
+        prevScaleKey = scaleKey
       }
-      prevScaleKey = scaleKey
+    } else {
+      // Guard against phantom single-channel blue/red edge shifts when base refraction is zero.
+      const effectiveDispersion = baseScale > 0 ? Math.min(dispersion, baseScale * 0.5) : 0
+      const scaleKey = `${baseScale.toFixed(2)}:${effectiveDispersion.toFixed(2)}`
+      if (scaleKey !== prevScaleKey) {
+        for (let i = 0; i < dispNodes.length; i++) {
+          const binding = dispNodes[i]!
+          const scale = Math.max(0, baseScale + binding.offsetSign * effectiveDispersion)
+          binding.element.setAttribute('scale', String(scale))
+        }
+        prevScaleKey = scaleKey
+      }
     }
 
     const sigma =

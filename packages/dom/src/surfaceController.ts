@@ -830,7 +830,7 @@ export class GlassSurfaceController {
     }
 
     const theme = frame.theme ?? this.activeTheme
-    const material =
+    const material: OpticalMaterial =
       frame.material ?? this.defaultMaterial ?? DEFAULT_OPTICAL_MATERIALS[theme].frosted
     const veilOptics = frame.veilOptics ?? DEFAULT_VEIL_OPTICS
     const blurBumpPx = frame.blurBumpPx ?? 0
@@ -878,6 +878,8 @@ export class GlassSurfaceController {
           refCfg?.strength ?? this.baseRefraction?.strength ?? clamp(material.refraction / 50, 0, 2.5)
         const dispersion =
           refCfg?.dispersion ?? this.baseRefraction?.dispersion ?? material.dispersion
+        const abbeNumber =
+          refCfg?.abbeNumber ?? this.baseRefraction?.abbeNumber ?? material.abbeNumber
         const baseScaleMultiplier = refCfg?.scaleMultiplier ?? this.baseRefraction?.scaleMultiplier
         // Attenuating through the displacement `scale` keeps the encoded map (and its key) intact.
         const scaleMultiplier = legibility
@@ -922,6 +924,7 @@ export class GlassSurfaceController {
           bezel,
           strength,
           dispersion,
+          abbeNumber,
           scaleMultiplier,
           mapScale,
           maxMapPixels,

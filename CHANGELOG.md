@@ -6,6 +6,7 @@ All notable changes to the published `@sessile/*` packages (`@sessile/core`, `@s
 
 ### Added
 
+- **Physical Cauchy / Abbe Dispersion (`@sessile/core`, `@sessile/dom`)**: Added optional `abbeNumber` (`V_d`) support to `OpticalMaterial`, `RefractFilterConfig`, and `GlassSurfaceController`, backed by `computeCauchyIor` and `computeCauchyDispersionScales` in `@sessile/core/internal` using Fraunhofer C/d/F wavelengths. When `abbeNumber > 0`, RGB channel displacement scales are derived directly from Snell's law and the 2-term Cauchy relation instead of a symmetric pixel delta.
 - **`c2-squircle` Bezel Cross-Section (`@sessile/core`)**: Added the `'c2-squircle'` (`1 - (1 - t)^4`) profile to `RefractionProfileName`, `BEZEL_HEIGHT_PROFILES`, and the WebGL2 `physical` rim shader (`evalBezelHeight`), providing a finite outer-rim slope and $C^2$ curvature-continuous merge into the flat glass interior.
 
 ## [0.4.0] - 2026-11-29

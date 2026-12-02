@@ -175,6 +175,8 @@ export interface PlaygroundMessages {
     causticsButton: string
     strengthLabel: string
     dispersionLabel: string
+    cauchyButton: string
+    abbeLabel: string
     blurLabel: string
     saturationLabel: string
     tintLabel: string
@@ -435,6 +437,8 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       causticsButton: 'Caustic folds',
       strengthLabel: 'Refraction',
       dispersionLabel: 'Dispersion',
+      cauchyButton: 'Cauchy dispersion',
+      abbeLabel: 'Abbe number (Vd)',
       blurLabel: 'Blur',
       saturationLabel: 'Saturation',
       tintLabel: 'Tint',
@@ -715,6 +719,8 @@ export const MESSAGES: Record<Locale, PlaygroundMessages> = {
       causticsButton: '焦散折叠',
       strengthLabel: '折射强度',
       dispersionLabel: '色散',
+      cauchyButton: '物理色散 (Cauchy)',
+      abbeLabel: '阿贝数 (Vd)',
       blurLabel: '模糊',
       saturationLabel: '饱和度',
       tintLabel: '着色',

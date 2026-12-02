@@ -697,6 +697,15 @@ export function interpolateOpticalMaterial(
     result.rimShade = lerp(from.rimShade ?? 0.32, to.rimShade ?? 0.32, u)
   }
 
+  if (from.abbeNumber !== undefined || to.abbeNumber !== undefined) {
+    // Interpolate in dispersive power (1 / V_d) so transitioning from disabled (0 / undefined)
+    // to a finite Abbe number increases dispersion monotonically instead of passing through V_d -> 0.
+    const pFrom = from.abbeNumber !== undefined && from.abbeNumber > 0 ? 1 / from.abbeNumber : 0
+    const pTo = to.abbeNumber !== undefined && to.abbeNumber > 0 ? 1 / to.abbeNumber : 0
+    const p = lerp(pFrom, pTo, u)
+    result.abbeNumber = p > 1e-6 ? 1 / p : 0
+  }
+
   return result
 }
 
