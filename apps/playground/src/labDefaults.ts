@@ -274,6 +274,7 @@ export interface OpticsLabConfig {
   rimBackBounce: number
   rimCaustic: number
   bezelShine: number
+  rimBounceRgba: readonly [number, number, number, number]
   gapPx: number
   renderView: OpticsViewMode
   showWireframe: boolean
@@ -299,6 +300,7 @@ export const DEFAULT_OPTICS_LAB_CONFIG: OpticsLabConfig = {
   rimBackBounce: 0.45,
   rimCaustic: 0.28,
   bezelShine: 0.38,
+  rimBounceRgba: [0.08, 0.85, 0.96, 0],
   gapPx: 10,
   renderView: 'refract',
   showWireframe: false,
@@ -354,6 +356,7 @@ export const OPTICS_PRESETS: Readonly<Record<OpticsPresetId, Partial<OpticsLabCo
     rimBackBounce: 0.55,
     rimCaustic: 0.36,
     bezelShine: 0.48,
+    rimBounceRgba: [0.08, 0.85, 0.96, 0.72],
   },
   frost: {
     bevelPx: 18,
@@ -400,6 +403,7 @@ export function buildOpticsLabMaterial(
     rimBackBounce: config.rimBackBounce,
     rimCaustic: config.rimCaustic,
     bezelShine: config.bezelShine,
+    rimBounceRgba: config.rimBounceRgba,
   }
 }
 

@@ -55,6 +55,15 @@ const DEFAULT_SPLIT_STAGE: Size = { width: 420, height: 520 }
 const OPTICS_PRESET_IDS: readonly OpticsPresetId[] = ['crown', 'prism', 'meniscus', 'frost']
 const OPTICS_BANKS: readonly OpticsBank[] = ['geometry', 'optics', 'surface']
 
+const RIM_BOUNCE_SWATCHES: readonly { id: string; rgba: readonly [number, number, number, number]; css: string }[] = [
+  { id: 'off', rgba: [1, 1, 1, 0], css: 'transparent' },
+  { id: 'cyan', rgba: [0.08, 0.85, 0.96, 0.75], css: '#14d8f5' },
+  { id: 'coral', rgba: [1.0, 0.3, 0.43, 0.75], css: '#ff4d6d' },
+  { id: 'amber', rgba: [1.0, 0.72, 0.02, 0.75], css: '#ffb703' },
+  { id: 'violet', rgba: [0.66, 0.33, 0.97, 0.75], css: '#a855f7' },
+  { id: 'mint', rgba: [0.13, 0.78, 0.37, 0.75], css: '#22c55e' },
+]
+
 const PROFILE_GLYPHS: Readonly<Record<RefractionProfileName, ReactElement>> = {
   squircle: (
     <svg width="16" height="10" viewBox="0 0 18 10" fill="none">
@@ -430,6 +439,64 @@ export function GlobalMaterialPanel({
                     step={0.04}
                     precision={2}
                     onChange={(v) => onUpdateConfig('bezelShine', v)}
+                  />
+                  <div className="pg-sub-label">{op.rimBounceLabel}</div>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                    {RIM_BOUNCE_SWATCHES.map((swatch) => {
+                      const active =
+                        (swatch.rgba[3] === 0 && config.rimBounceRgba[3] === 0) ||
+                        (swatch.rgba[3] > 0 &&
+                          config.rimBounceRgba[3] > 0 &&
+                          Math.abs(config.rimBounceRgba[0] - swatch.rgba[0]) < 0.05 &&
+                          Math.abs(config.rimBounceRgba[1] - swatch.rgba[1]) < 0.05 &&
+                          Math.abs(config.rimBounceRgba[2] - swatch.rgba[2]) < 0.05)
+                      return (
+                        <button
+                          key={swatch.id}
+                          type="button"
+                          aria-label={swatch.id}
+                          aria-pressed={active}
+                          onClick={() =>
+                            onUpdateConfig('rimBounceRgba', [
+                              swatch.rgba[0],
+                              swatch.rgba[1],
+                              swatch.rgba[2],
+                              swatch.rgba[3] === 0 ? 0 : Math.max(config.rimBounceRgba[3], swatch.rgba[3]),
+                            ])
+                          }
+                          style={{
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '999px',
+                            border: active ? '2px solid var(--accent-indicator)' : '1px solid var(--border)',
+                            background:
+                              swatch.rgba[3] === 0
+                                ? 'linear-gradient(135deg, transparent 44%, var(--ink-soft) 48%, var(--ink-soft) 52%, transparent 56%)'
+                                : swatch.css,
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        />
+                      )
+                    })}
+                  </div>
+                  <SliderControl
+                    id="optics-rim-bounce-alpha"
+                    label={op.rimBounceStrengthLabel}
+                    value={config.rimBounceRgba[3]}
+                    defaultValue={0}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    precision={2}
+                    onChange={(a) =>
+                      onUpdateConfig('rimBounceRgba', [
+                        config.rimBounceRgba[0],
+                        config.rimBounceRgba[1],
+                        config.rimBounceRgba[2],
+                        a,
+                      ])
+                    }
                   />
                 </>
               ) : null}
